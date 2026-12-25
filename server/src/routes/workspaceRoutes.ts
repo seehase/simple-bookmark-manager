@@ -75,6 +75,15 @@ const transferListSchema = z.object({
   targetColumnIndex: z.number().int().min(0).max(5).default(0),
 });
 
+const restoreTrashSchema = z
+  .object({
+    targetBoardId: uuidSchema.optional(),
+    targetColumnIndex: z.number().int().min(0).max(5).optional(),
+    targetListId: uuidSchema.optional(),
+    targetIndex: z.number().int().min(0).max(500).optional(),
+  })
+  .optional();
+
 function resizeColumns(columns: string[][], targetCount: number): string[][] {
   const next: string[][] = Array.from({ length: targetCount }, (_, i) => [...(columns[i] ?? [])]);
   for (let i = targetCount; i < columns.length; i += 1) {
@@ -565,19 +574,65 @@ export function createWorkspaceRouter(
     res.json(result);
   });
 
-  // GET /api/trash — list all soft-deleted boards and lists for the current user
+  // DELETE /api/lists/:listId/items/:itemId — remove a bookmark and archive it to Trash
+  router.delete(
+    '/lists/:listId/items/:itemId',
+    async (req: AuthenticatedRequest, res: Response) => {
+      const listId = String(req.params.listId ?? '');
+      const itemId = String(req.params.itemId ?? '');
+      if (!UUID_REGEX.test(listId) || !UUID_REGEX.test(itemId)) {
+        res.status(400).json({ error: 'Invalid list or bookmark ID' });
+        return;
+      }
+
+      const userId = req.user!.id;
+      const result = await storage.withLock(`user:${userId}`, async () => {
+        const existingList = await storage.readList(userId, listId);
+        if (!existingList) return null;
+
+        const idx = existingList.items.findIndex((it) => it.id === itemId);
+        if (idx === -1) return null;
+
+        const [removedItem] = existingList.items.splice(idx, 1);
+        const updatedList = await storage.writeList(userId, existingList);
+        await storage.addTrashEntry(userId, {
+          id: crypto.randomUUID(),
+          type: 'bookmark',
+          deletedAt: new Date().toISOString(),
+          sourceListId: existingList.id,
+          sourceListTitle: existingList.title,
+          item: removedItem,
+        });
+        return { list: updatedList };
+      });
+
+      if (!result) {
+        res.status(404).json({ error: 'Bookmark not found' });
+        return;
+      }
+      res.json(result);
+    },
+  );
+
+  // GET /api/trash — list all soft-deleted bookmarks, lists, and boards for the current user
   router.get('/trash', async (req: AuthenticatedRequest, res: Response) => {
     const items = await storage.readTrash(req.user!.id);
     res.json({ items });
   });
 
-  // POST /api/trash/:entryId/restore — restore a board or list from Trash
+  // POST /api/trash/:entryId/restore — restore a board, list, or bookmark from Trash (supports DnD targets)
   router.post('/trash/:entryId/restore', async (req: AuthenticatedRequest, res: Response) => {
     const entryId = String(req.params.entryId ?? '');
     if (!UUID_REGEX.test(entryId)) {
       res.status(400).json({ error: 'Invalid trash entry ID' });
       return;
     }
+    const parsedTarget = restoreTrashSchema.safeParse(req.body);
+    if (!parsedTarget.success) {
+      res.status(400).json({ error: 'Invalid restore target' });
+      return;
+    }
+    const target = parsedTarget.data ?? {};
 
     const userId = req.user!.id;
     const restored = await storage.withLock(`user:${userId}`, async () => {
@@ -602,23 +657,67 @@ export function createWorkspaceRouter(
           activeBoardId: restoredBoard.id,
           boards: [...current.boards, restoredBoard],
         });
-      } else {
+      } else if (entry.type === 'list') {
         const listExists = Boolean(await storage.readList(userId, entry.list.id));
         const restoredList: BookmarkList = listExists
           ? { ...entry.list, id: crypto.randomUUID() }
           : entry.list;
         await storage.writeList(userId, restoredList);
 
-        const targetBoardId = current.boards.some((b) => b.id === entry.sourceBoardId)
-          ? entry.sourceBoardId
+        const desiredBoardId = target.targetBoardId ?? entry.sourceBoardId;
+        const targetBoardId = current.boards.some((b) => b.id === desiredBoardId)
+          ? desiredBoardId
           : current.activeBoardId;
+        const desiredCol = target.targetColumnIndex ?? entry.columnIndex;
         const boards = current.boards.map((b) => {
           if (b.id !== targetBoardId) return b;
-          const colIdx = Math.min(entry.columnIndex, Math.max(0, b.columns.length - 1));
+          const colIdx = Math.min(desiredCol, Math.max(0, b.columns.length - 1));
           const cols = b.columns.map((c, i) => (i === colIdx ? [...c, restoredList.id] : c));
           return { ...b, columns: cols };
         });
         await storage.writeUserConfig(userId, { ...current, boards });
+      } else {
+        // entry.type === 'bookmark'
+        const candidateListIds = [
+          target.targetListId,
+          entry.sourceListId,
+          current.boards.find((b) => b.id === current.activeBoardId)?.columns.flat()[0],
+          current.boards.flatMap((b) => b.columns.flat())[0],
+        ].filter((id): id is string => Boolean(id));
+
+        let destList: BookmarkList | null = null;
+        for (const cid of candidateListIds) {
+          destList = await storage.readList(userId, cid);
+          if (destList) break;
+        }
+        if (!destList) {
+          // If no list exists at all, create a "Restored" list on the active board
+          const newList: BookmarkList = {
+            id: crypto.randomUUID(),
+            title: entry.sourceListTitle || 'Restored',
+            color: '#3b82f6',
+            icon: { type: 'auto', value: '' },
+            collapsed: false,
+            items: [entry.item],
+          };
+          await storage.writeList(userId, newList);
+          const boards = current.boards.map((b) =>
+            b.id === current.activeBoardId
+              ? { ...b, columns: b.columns.map((c, i) => (i === 0 ? [...c, newList.id] : c)) }
+              : b,
+          );
+          await storage.writeUserConfig(userId, { ...current, boards });
+        } else {
+          const itemExists = destList.items.some((it) => it.id === entry.item.id);
+          const restoredItem = itemExists ? { ...entry.item, id: crypto.randomUUID() } : entry.item;
+          const nextItems = [...destList.items];
+          const insertIdx =
+            target.targetIndex !== undefined
+              ? Math.max(0, Math.min(target.targetIndex, nextItems.length))
+              : nextItems.length;
+          nextItems.splice(insertIdx, 0, restoredItem);
+          await storage.writeList(userId, { ...destList, items: nextItems });
+        }
       }
 
       trash.splice(idx, 1);

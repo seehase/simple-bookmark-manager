@@ -1,5 +1,5 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import { RotateCcw, Trash2, Upload, X } from 'lucide-react';
+import { useState, type FormEvent, type ReactNode } from 'react';
+import { Upload, X } from 'lucide-react';
 import {
   ALLOWED_LUCIDE_ICONS,
   isSafeHttpUrl,
@@ -8,11 +8,9 @@ import {
   type IconConfig,
   type SearchEngine,
   type SortMode,
-  type TrashEntry,
   type UserConfig,
-  type WorkspacePayload,
 } from '@sbm/shared';
-import { ApiError, toolsApi, trashApi } from '../api/client';
+import { ApiError, toolsApi } from '../api/client';
 import { ItemIcon } from './ItemIcon';
 
 const COLOR_SWATCHES = [
@@ -1054,164 +1052,6 @@ export function ConfirmDeleteModal({
             className="rounded-lg bg-red-600 hover:bg-red-700 text-white px-4 py-1.5 text-sm font-medium cursor-pointer"
           >
             {confirmLabel}
-          </button>
-        </div>
-      </div>
-    </ModalShell>
-  );
-}
-
-export function TrashModal({
-  onRestored,
-  onClose,
-}: {
-  onRestored: (workspace: WorkspacePayload, label: string) => void;
-  onClose: () => void;
-}) {
-  const [items, setItems] = useState<TrashEntry[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [busyId, setBusyId] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    let active = true;
-    trashApi
-      .list()
-      .then((res) => {
-        if (active) setItems(res.items);
-      })
-      .catch((err) => {
-        if (active) setError(err instanceof ApiError ? err.message : 'Failed to load Trash');
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  async function handleRestore(entry: TrashEntry) {
-    setBusyId(entry.id);
-    setError(null);
-    try {
-      const { workspace } = await trashApi.restore(entry.id);
-      setItems((prev) => prev.filter((e) => e.id !== entry.id));
-      const label = entry.type === 'board' ? entry.board.title : entry.list.title;
-      onRestored(workspace, label);
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Failed to restore item');
-    } finally {
-      setBusyId(null);
-    }
-  }
-
-  async function handleDeletePermanent(entryId: string) {
-    setBusyId(entryId);
-    setError(null);
-    try {
-      await trashApi.remove(entryId);
-      setItems((prev) => prev.filter((e) => e.id !== entryId));
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Failed to delete item');
-    } finally {
-      setBusyId(null);
-    }
-  }
-
-  async function handleEmpty() {
-    setBusyId('empty');
-    setError(null);
-    try {
-      await trashApi.empty();
-      setItems([]);
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Failed to empty Trash');
-    } finally {
-      setBusyId(null);
-    }
-  }
-
-  return (
-    <ModalShell title="Trash" onClose={onClose}>
-      <div className="space-y-4">
-        {error && (
-          <p role="alert" className="text-xs text-red-600 dark:text-red-400">
-            {error}
-          </p>
-        )}
-
-        {loading ? (
-          <p className="text-xs text-slate-500 py-4 text-center">Loading Trash...</p>
-        ) : items.length === 0 ? (
-          <p className="text-xs text-slate-500 py-6 text-center">
-            Trash is empty. Deleted boards and lists will appear here so you can restore them.
-          </p>
-        ) : (
-          <ul className="divide-y divide-slate-100 dark:divide-slate-800 max-h-80 overflow-y-auto -mx-1 px-1">
-            {items.map((entry) => {
-              const name = entry.type === 'board' ? entry.board.title : entry.list.title;
-              const detail =
-                entry.type === 'board'
-                  ? `${entry.lists.length} list${entry.lists.length === 1 ? '' : 's'}`
-                  : `${entry.list.items.length} bookmark${entry.list.items.length === 1 ? '' : 's'} · from "${entry.sourceBoardTitle}"`;
-              return (
-                <li key={entry.id} className="py-2.5 flex items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
-                        {entry.type}
-                      </span>
-                      <span className="text-sm font-medium truncate text-slate-800 dark:text-slate-100">
-                        {name}
-                      </span>
-                    </div>
-                    <p className="text-[11px] text-slate-400 mt-0.5 truncate">
-                      {detail} · {new Date(entry.deletedAt).toLocaleString()}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <button
-                      type="button"
-                      disabled={busyId !== null}
-                      onClick={() => void handleRestore(entry)}
-                      className="inline-flex items-center gap-1 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white px-2.5 py-1 text-xs font-medium cursor-pointer"
-                    >
-                      <RotateCcw className="w-3 h-3" />
-                      Restore
-                    </button>
-                    <button
-                      type="button"
-                      disabled={busyId !== null}
-                      aria-label={`Permanently delete ${name}`}
-                      onClick={() => void handleDeletePermanent(entry.id)}
-                      title="Delete permanently"
-                      className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-red-600 hover:border-red-300 dark:hover:border-red-800 disabled:opacity-50 cursor-pointer"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-
-        <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-800">
-          <button
-            type="button"
-            disabled={items.length === 0 || busyId !== null}
-            onClick={() => void handleEmpty()}
-            className="rounded-lg border border-red-200 dark:border-red-900 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 disabled:opacity-40 px-3 py-1.5 text-xs font-medium cursor-pointer disabled:cursor-not-allowed"
-          >
-            Empty Trash
-          </button>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 px-4 py-1.5 text-sm font-medium cursor-pointer"
-          >
-            Close
           </button>
         </div>
       </div>

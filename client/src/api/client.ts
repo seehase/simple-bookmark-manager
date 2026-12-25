@@ -238,6 +238,12 @@ export const workspaceApi = {
     });
   },
 
+  deleteBookmark(listId: string, itemId: string): Promise<{ list: BookmarkList }> {
+    return apiFetch<{ list: BookmarkList }>(`/api/lists/${listId}/items/${itemId}`, {
+      method: 'DELETE',
+    });
+  },
+
   transferList(
     listId: string,
     payload: { targetBoardId: string; mode: 'move' | 'copy'; targetColumnIndex?: number },
@@ -300,9 +306,18 @@ export const trashApi = {
   list(): Promise<{ items: TrashEntry[] }> {
     return apiFetch<{ items: TrashEntry[] }>('/api/trash');
   },
-  restore(entryId: string): Promise<{ workspace: WorkspacePayload }> {
+  restore(
+    entryId: string,
+    target?: {
+      targetBoardId?: string;
+      targetColumnIndex?: number;
+      targetListId?: string;
+      targetIndex?: number;
+    },
+  ): Promise<{ workspace: WorkspacePayload }> {
     return apiFetch<{ workspace: WorkspacePayload }>(`/api/trash/${entryId}/restore`, {
       method: 'POST',
+      body: JSON.stringify(target ?? {}),
     });
   },
   remove(entryId: string): Promise<{ ok: boolean }> {

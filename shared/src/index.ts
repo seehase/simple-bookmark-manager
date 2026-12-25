@@ -247,9 +247,19 @@ export const trashListEntrySchema = z.object({
   list: bookmarkListSchema,
 });
 
+export const trashBookmarkEntrySchema = z.object({
+  id: uuidSchema,
+  type: z.literal('bookmark'),
+  deletedAt: z.string(),
+  sourceListId: uuidSchema,
+  sourceListTitle: z.string().max(80),
+  item: bookmarkItemSchema,
+});
+
 export const trashEntrySchema = z.discriminatedUnion('type', [
   trashBoardEntrySchema,
   trashListEntrySchema,
+  trashBookmarkEntrySchema,
 ]);
 
 export type TrashEntry = z.infer<typeof trashEntrySchema>;

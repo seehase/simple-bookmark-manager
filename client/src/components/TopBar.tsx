@@ -61,6 +61,8 @@ interface TopBarProps {
   onToggleTheme: () => void;
   onOpenSettings: (tab?: SettingsTab) => void;
   onOpenTrash: () => void;
+  trashCount?: number;
+  trashOpen?: boolean;
   onRefreshIconCache: () => void;
   onOpenAbout: () => void;
   onLogout: () => void;
@@ -235,6 +237,8 @@ export function TopBar({
   onToggleTheme,
   onOpenSettings,
   onOpenTrash,
+  trashCount = 0,
+  trashOpen = false,
   onRefreshIconCache,
   onOpenAbout,
   onLogout,
@@ -382,6 +386,24 @@ export function TopBar({
           >
             <Plus className="w-3.5 h-3.5" />
             New List
+          </button>
+          <button
+            type="button"
+            aria-label="Open Trash"
+            onClick={onOpenTrash}
+            title="Trash (restore deleted bookmarks, lists & boards)"
+            className={`relative p-1.5 rounded-lg border cursor-pointer transition-colors ${
+              trashOpen
+                ? 'border-blue-500 bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-300'
+                : 'border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
+            }`}
+          >
+            <Trash2 className="w-4 h-4" />
+            {trashCount > 0 && (
+              <span className="absolute -top-1.5 -right-1.5 min-w-[16px] h-4 px-1 rounded-full bg-red-600 text-white text-[10px] font-bold inline-flex items-center justify-center leading-none">
+                {trashCount > 99 ? '99+' : trashCount}
+              </span>
+            )}
           </button>
           <button
             type="button"

@@ -300,8 +300,36 @@ describe('Workspace, Boards & Lists API', () => {
     const listRes = await agent
       .post('/api/lists')
       .set('X-CSRF-Token', csrf)
-      .send({ boardId: workBoardId, title: 'Ops', columnIndex: 0 });
+      .send({
+        boardId: workBoardId,
+        title: 'Ops',
+        columnIndex: 0,
+        items: [
+          {
+            id: crypto.randomUUID(),
+            title: 'Grafana',
+            url: 'https://grafana.example.com',
+            icon: { type: 'auto', value: '' },
+          },
+        ],
+      });
     const listId = listRes.body.list.id as string;
+    const itemId = listRes.body.list.items[0].id as string;
+
+    // Delete single bookmark -> archived in Trash, then restore via DnD targetListId
+    expect(
+      (await agent.delete(`/api/lists/${listId}/items/${itemId}`).set('X-CSRF-Token', csrf)).status,
+    ).toBe(200);
+    const trashBm = await agent.get('/api/trash');
+    expect(trashBm.body.items).toHaveLength(1);
+    expect(trashBm.body.items[0].type).toBe('bookmark');
+    const bmEntryId = trashBm.body.items[0].id as string;
+    const restoredBm = await agent
+      .post(`/api/trash/${bmEntryId}/restore`)
+      .set('X-CSRF-Token', csrf)
+      .send({ targetListId: listId, targetIndex: 0 });
+    expect(restoredBm.status).toBe(200);
+    expect(restoredBm.body.workspace.lists[listId].items[0].title).toBe('Grafana');
 
     // Delete list -> archived in Trash
     expect((await agent.delete(`/api/lists/${listId}`).set('X-CSRF-Token', csrf)).status).toBe(200);

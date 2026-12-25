@@ -262,6 +262,25 @@ function mockWorkspaceFetch(ws: WorkspacePayload) {
       ws.lists[listId] = { ...ws.lists[listId], ...patch };
       return new Response(JSON.stringify({ list: ws.lists[listId] }), { status: 200 });
     }
+    if (url.includes('/items/') && method === 'DELETE') {
+      const parts = url.split('/');
+      const listId = parts[3]!;
+      const itemId = parts[5]!;
+      const list = ws.lists[listId];
+      const removed = list.items.find((it) => it.id === itemId);
+      if (removed) {
+        trashItems.unshift({
+          id: `00000000-0000-4000-8000-000000000${seq++}`,
+          type: 'bookmark',
+          deletedAt: new Date().toISOString(),
+          sourceListId: listId,
+          sourceListTitle: list.title,
+          item: removed,
+        });
+      }
+      ws.lists[listId] = { ...list, items: list.items.filter((it) => it.id !== itemId) };
+      return new Response(JSON.stringify({ list: ws.lists[listId] }), { status: 200 });
+    }
     if (url.startsWith('/api/lists/') && method === 'DELETE') {
       const listId = url.split('/').pop()!;
       delete ws.lists[listId];
@@ -448,24 +467,24 @@ describe('WorkspaceView', () => {
     fireEvent.click(screen.getByRole('button', { name: /Move to Trash/i }));
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Work Ops' })).toBeNull());
 
-    // Open Trash from User Menu and restore deleted board, then delete & empty trash
-    fireEvent.click(screen.getByLabelText(/User menu/i));
-    fireEvent.click(screen.getByRole('menuitem', { name: /^Trash$/i }));
+    // Open Trash from TopBar icon, filter, and restore deleted board, then delete & empty trash
+    fireEvent.click(screen.getByLabelText(/Open Trash/i));
     await waitFor(() => expect(screen.getByRole('button', { name: /^Restore$/i })).toBeTruthy());
+    fireEvent.click(screen.getByRole('tab', { name: /^Boards$/i }));
+    fireEvent.click(screen.getByRole('tab', { name: /^All$/i }));
     fireEvent.click(screen.getByRole('button', { name: /^Restore$/i }));
     await waitFor(() => expect(screen.getByText(/Trash is empty/i)).toBeTruthy());
-    fireEvent.click(screen.getByRole('button', { name: /^Close$/i }));
+    fireEvent.click(screen.getByLabelText(/Close Trash/i));
     await waitFor(() => expect(screen.getByRole('button', { name: 'Work Ops' })).toBeTruthy());
 
     fireEvent.click(screen.getByLabelText(/Delete board Work Ops/i));
     fireEvent.click(screen.getByRole('button', { name: /Move to Trash/i }));
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Work Ops' })).toBeNull());
-    fireEvent.click(screen.getByLabelText(/User menu/i));
-    fireEvent.click(screen.getByRole('menuitem', { name: /^Trash$/i }));
+    fireEvent.click(screen.getByLabelText(/Open Trash/i));
     await waitFor(() => expect(screen.getByRole('button', { name: /Empty Trash/i })).toBeTruthy());
     fireEvent.click(screen.getByRole('button', { name: /Empty Trash/i }));
     await waitFor(() => expect(screen.getByText(/Trash is empty/i)).toBeTruthy());
-    fireEvent.click(screen.getByRole('button', { name: /^Close$/i }));
+    fireEvent.click(screen.getByLabelText(/Close Trash/i));
 
     // Single-board TransferListModal state (Copy only + Cancel)
     fireEvent.click(screen.getByLabelText(/Move or copy list Dev/i));
