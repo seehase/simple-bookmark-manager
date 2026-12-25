@@ -40,6 +40,25 @@ describe('App & AuthView', () => {
       if (url === '/api/auth/logout') {
         return new Response(JSON.stringify({ ok: true }), { status: 200 });
       }
+      if (url === '/api/workspace') {
+        const boardId = '00000000-0000-4000-8000-000000000010';
+        return new Response(
+          JSON.stringify({
+            config: {
+              schemaVersion: 1,
+              theme: 'light',
+              columnCount: 4,
+              openLinksInNewTab: true,
+              searchEngine: { name: 'DuckDuckGo', urlTemplate: 'https://duckduckgo.com/?q=%s' },
+              quickLinks: [],
+              activeBoardId: boardId,
+              boards: [{ id: boardId, title: 'Home', columns: [[], [], [], []] }],
+            },
+            lists: {},
+          }),
+          { status: 200, headers: { ETag: '"e1"' } },
+        );
+      }
       return new Response('{}', { status: 404 });
     });
 
@@ -54,10 +73,10 @@ describe('App & AuthView', () => {
     fireEvent.click(screen.getByRole('button', { name: /Sign In/i }));
 
     await waitFor(() => {
-      expect(screen.getByText(/Signed in as alice/i)).toBeTruthy();
+      expect(screen.getByRole('button', { name: /New List/i })).toBeTruthy();
     });
 
-    fireEvent.click(screen.getByRole('button', { name: /Sign Out/i }));
+    fireEvent.click(screen.getByLabelText(/Sign out/i));
     await waitFor(() => {
       expect(screen.getByLabelText(/Username/i)).toBeTruthy();
     });

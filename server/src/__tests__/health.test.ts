@@ -51,7 +51,7 @@ describe('Core Express App & Health Endpoint', () => {
     expect(putRes.status).toBe(405);
 
     const notFoundRes = await request(app).get('/api/does-not-exist');
-    expect(notFoundRes.status).toBe(404);
+    expect(notFoundRes.status).toBe(401);
   });
 
   it('redacts sensitive fields in logger helper', () => {

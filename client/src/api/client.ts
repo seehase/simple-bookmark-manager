@@ -1,4 +1,13 @@
-import type { HealthResponse, UserPublic } from '@sbm/shared';
+import type {
+  Board,
+  BookmarkItem,
+  BookmarkList,
+  HealthResponse,
+  IconConfig,
+  UserConfig,
+  UserPublic,
+  WorkspacePayload,
+} from '@sbm/shared';
 
 export class ApiError extends Error {
   constructor(
@@ -110,5 +119,109 @@ export const authApi = {
     });
     clearCsrfToken();
     return result;
+  },
+};
+
+export const workspaceApi = {
+  async getWorkspace(etag?: string | null): Promise<{
+    notModified: boolean;
+    workspace?: WorkspacePayload;
+    etag: string | null;
+  }> {
+    const headers: Record<string, string> = {};
+    if (etag) headers['If-None-Match'] = etag;
+    const res = await fetch('/api/workspace', {
+      method: 'GET',
+      credentials: 'include',
+      headers,
+    });
+    if (res.status === 304) {
+      return { notModified: true, etag: res.headers.get('ETag') ?? etag ?? null };
+    }
+    if (!res.ok) {
+      const errBody = (await res.json().catch(() => ({}))) as { error?: string };
+      throw new ApiError(errBody.error ?? 'Failed to load workspace', res.status);
+    }
+    const workspace = (await res.json()) as WorkspacePayload;
+    return {
+      notModified: false,
+      workspace,
+      etag: res.headers.get('ETag'),
+    };
+  },
+
+  updateConfig(patch: Partial<UserConfig>): Promise<{ config: UserConfig }> {
+    return apiFetch<{ config: UserConfig }>('/api/config', {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    });
+  },
+
+  createBoard(title: string): Promise<{ board: Board; config: UserConfig }> {
+    return apiFetch<{ board: Board; config: UserConfig }>('/api/boards', {
+      method: 'POST',
+      body: JSON.stringify({ title }),
+    });
+  },
+
+  updateBoard(
+    boardId: string,
+    patch: { title?: string; columns?: string[][] },
+  ): Promise<{ board: Board; config: UserConfig }> {
+    return apiFetch<{ board: Board; config: UserConfig }>(`/api/boards/${boardId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    });
+  },
+
+  deleteBoard(boardId: string): Promise<{ config: UserConfig }> {
+    return apiFetch<{ config: UserConfig }>(`/api/boards/${boardId}`, {
+      method: 'DELETE',
+    });
+  },
+
+  createList(payload: {
+    boardId?: string;
+    columnIndex?: number;
+    title: string;
+    color?: string;
+    icon?: IconConfig;
+    items?: BookmarkItem[];
+  }): Promise<{ list: BookmarkList; config: UserConfig }> {
+    return apiFetch<{ list: BookmarkList; config: UserConfig }>('/api/lists', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  updateList(
+    listId: string,
+    patch: Partial<Omit<BookmarkList, 'id'>>,
+  ): Promise<{ list: BookmarkList }> {
+    return apiFetch<{ list: BookmarkList }>(`/api/lists/${listId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    });
+  },
+
+  deleteList(listId: string): Promise<{ config: UserConfig }> {
+    return apiFetch<{ config: UserConfig }>(`/api/lists/${listId}`, {
+      method: 'DELETE',
+    });
+  },
+
+  moveItem(payload: {
+    sourceListId: string;
+    targetListId: string;
+    itemId: string;
+    targetIndex: number;
+  }): Promise<{ sourceList: BookmarkList; targetList: BookmarkList }> {
+    return apiFetch<{ sourceList: BookmarkList; targetList: BookmarkList }>(
+      '/api/lists/move-item',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+    );
   },
 };

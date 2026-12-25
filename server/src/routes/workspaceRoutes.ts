@@ -1,0 +1,446 @@
+import crypto from 'node:crypto';
+import { Router, type Response } from 'express';
+import { z } from 'zod';
+import {
+  LIST_COLOR_REGEX,
+  UUID_REGEX,
+  boardSchema,
+  bookmarkItemSchema,
+  iconConfigSchema,
+  quickLinkSchema,
+  searchEngineSchema,
+  uuidSchema,
+  type Board,
+  type BookmarkList,
+} from '@sbm/shared';
+import type { AppConfig } from '../config.js';
+import type { AuthService } from '../auth/authService.js';
+import { createRequireAuth, type AuthenticatedRequest } from '../auth/middleware.js';
+import type { UserStorageService } from '../storage/userStorage.js';
+
+const patchConfigSchema = z.object({
+  theme: z.enum(['light', 'dark', 'system']).optional(),
+  columnCount: z.number().int().min(1).max(6).optional(),
+  openLinksInNewTab: z.boolean().optional(),
+  searchEngine: searchEngineSchema.optional(),
+  quickLinks: z.array(quickLinkSchema).max(24).optional(),
+  activeBoardId: uuidSchema.optional(),
+  boards: z.array(boardSchema).min(1).max(20).optional(),
+});
+
+const createBoardSchema = z.object({
+  title: z.string().trim().min(1, 'Board title is required').max(60),
+});
+
+const patchBoardSchema = z.object({
+  title: z.string().trim().min(1).max(60).optional(),
+  columns: z.array(z.array(uuidSchema)).min(1).max(6).optional(),
+});
+
+const createListSchema = z.object({
+  boardId: uuidSchema.optional(),
+  columnIndex: z.number().int().min(0).max(5).default(0),
+  title: z.string().trim().min(1, 'List title is required').max(80),
+  color: z.string().regex(LIST_COLOR_REGEX).default('#3b82f6'),
+  icon: iconConfigSchema.default({ type: 'auto', value: '' }),
+  items: z.array(bookmarkItemSchema).max(500).default([]),
+});
+
+const patchListSchema = z.object({
+  title: z.string().trim().min(1).max(80).optional(),
+  color: z.string().regex(LIST_COLOR_REGEX).optional(),
+  icon: iconConfigSchema.optional(),
+  collapsed: z.boolean().optional(),
+  items: z.array(bookmarkItemSchema).max(500).optional(),
+});
+
+const moveItemSchema = z.object({
+  sourceListId: uuidSchema,
+  targetListId: uuidSchema,
+  itemId: uuidSchema,
+  targetIndex: z.number().int().min(0).max(500),
+});
+
+function resizeColumns(columns: string[][], targetCount: number): string[][] {
+  const next: string[][] = Array.from({ length: targetCount }, (_, i) => [...(columns[i] ?? [])]);
+  for (let i = targetCount; i < columns.length; i += 1) {
+    next[targetCount - 1].push(...columns[i]);
+  }
+  return next;
+}
+
+export function createWorkspaceRouter(
+  storage: UserStorageService,
+  authService: AuthService,
+  config: AppConfig,
+): Router {
+  const router = Router();
+  const requireAuth = createRequireAuth(authService, config);
+
+  router.use(requireAuth);
+
+  // GET /api/workspace — full config + lists with ETag / 304 support
+  router.get('/workspace', async (req: AuthenticatedRequest, res: Response) => {
+    const userId = req.user!.id;
+    let result = await storage.readWorkspace(userId);
+    if (!result) {
+      await storage.withLock(`user:${userId}`, () => storage.seedStarterWorkspace(userId));
+      result = await storage.readWorkspace(userId);
+    }
+    if (!result) {
+      res.status(500).json({ error: 'Unable to load workspace' });
+      return;
+    }
+
+    const ifNoneMatch = req.get('If-None-Match');
+    res.setHeader('ETag', result.etag);
+    if (ifNoneMatch && ifNoneMatch === result.etag) {
+      res.status(304).end();
+      return;
+    }
+
+    res.json(result.workspace);
+  });
+
+  // PATCH /api/config — update theme, columnCount, quickLinks, searchEngine, activeBoardId, boards
+  router.patch('/config', async (req: AuthenticatedRequest, res: Response) => {
+    const parsed = patchConfigSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Invalid config payload' });
+      return;
+    }
+
+    const userId = req.user!.id;
+    const updated = await storage.withLock(`user:${userId}`, async () => {
+      const current = await storage.readUserConfig(userId);
+      if (!current) return null;
+
+      let boards = parsed.data.boards ?? current.boards;
+      const columnCount = parsed.data.columnCount ?? current.columnCount;
+
+      if (
+        parsed.data.columnCount !== undefined &&
+        parsed.data.columnCount !== current.columnCount
+      ) {
+        boards = boards.map((b) => ({
+          ...b,
+          columns: resizeColumns(b.columns, columnCount),
+        }));
+      }
+
+      const activeBoardId = parsed.data.activeBoardId ?? current.activeBoardId;
+      const resolvedActiveBoard = boards.some((b) => b.id === activeBoardId)
+        ? activeBoardId
+        : boards[0].id;
+
+      return storage.writeUserConfig(userId, {
+        ...current,
+        ...parsed.data,
+        columnCount,
+        boards,
+        activeBoardId: resolvedActiveBoard,
+      });
+    });
+
+    if (!updated) {
+      res.status(404).json({ error: 'Workspace not found' });
+      return;
+    }
+    res.json({ config: updated });
+  });
+
+  // POST /api/boards — create a new board
+  router.post('/boards', async (req: AuthenticatedRequest, res: Response) => {
+    const parsed = createBoardSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Invalid board payload' });
+      return;
+    }
+
+    const userId = req.user!.id;
+    const result = await storage.withLock(`user:${userId}`, async () => {
+      const current = await storage.readUserConfig(userId);
+      if (!current) return null;
+      if (current.boards.length >= 20) {
+        return { error: 'Maximum number of boards reached (20)', status: 400 as const };
+      }
+
+      const newBoard: Board = {
+        id: crypto.randomUUID(),
+        title: parsed.data.title,
+        columns: Array.from({ length: current.columnCount }, () => []),
+      };
+      const updated = await storage.writeUserConfig(userId, {
+        ...current,
+        activeBoardId: newBoard.id,
+        boards: [...current.boards, newBoard],
+      });
+      return { board: newBoard, config: updated };
+    });
+
+    if (!result) {
+      res.status(404).json({ error: 'Workspace not found' });
+      return;
+    }
+    if ('error' in result && result.status) {
+      res.status(result.status).json({ error: result.error });
+      return;
+    }
+    res.status(201).json(result);
+  });
+
+  // PATCH /api/boards/:boardId — rename board or update columns layout
+  router.patch('/boards/:boardId', async (req: AuthenticatedRequest, res: Response) => {
+    const boardId = String(req.params.boardId ?? '');
+    if (!UUID_REGEX.test(boardId)) {
+      res.status(400).json({ error: 'Invalid board ID' });
+      return;
+    }
+    const parsed = patchBoardSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Invalid board update' });
+      return;
+    }
+
+    const userId = req.user!.id;
+    const result = await storage.withLock(`user:${userId}`, async () => {
+      const current = await storage.readUserConfig(userId);
+      if (!current) return null;
+
+      const idx = current.boards.findIndex((b) => b.id === boardId);
+      if (idx === -1) return { error: 'Board not found', status: 404 as const };
+
+      const updatedBoard: Board = {
+        ...current.boards[idx],
+        title: parsed.data.title ?? current.boards[idx].title,
+        columns: parsed.data.columns ?? current.boards[idx].columns,
+      };
+      const boards = [...current.boards];
+      boards[idx] = updatedBoard;
+
+      const updatedConfig = await storage.writeUserConfig(userId, { ...current, boards });
+      return { board: updatedBoard, config: updatedConfig };
+    });
+
+    if (!result) {
+      res.status(404).json({ error: 'Workspace not found' });
+      return;
+    }
+    if ('error' in result && result.status) {
+      res.status(result.status).json({ error: result.error });
+      return;
+    }
+    res.json(result);
+  });
+
+  // DELETE /api/boards/:boardId — delete a board and its orphaned lists
+  router.delete('/boards/:boardId', async (req: AuthenticatedRequest, res: Response) => {
+    const boardId = String(req.params.boardId ?? '');
+    if (!UUID_REGEX.test(boardId)) {
+      res.status(400).json({ error: 'Invalid board ID' });
+      return;
+    }
+
+    const userId = req.user!.id;
+    const result = await storage.withLock(`user:${userId}`, async () => {
+      const current = await storage.readUserConfig(userId);
+      if (!current) return null;
+      if (current.boards.length <= 1) {
+        return { error: 'Cannot delete the last remaining board', status: 400 as const };
+      }
+
+      const target = current.boards.find((b) => b.id === boardId);
+      if (!target) return { error: 'Board not found', status: 404 as const };
+
+      const remainingBoards = current.boards.filter((b) => b.id !== boardId);
+      const stillReferenced = new Set(remainingBoards.flatMap((b) => b.columns.flat()));
+      for (const listId of target.columns.flat()) {
+        if (!stillReferenced.has(listId)) {
+          await storage.deleteList(userId, listId);
+        }
+      }
+
+      const activeBoardId =
+        current.activeBoardId === boardId ? remainingBoards[0].id : current.activeBoardId;
+      const updatedConfig = await storage.writeUserConfig(userId, {
+        ...current,
+        activeBoardId,
+        boards: remainingBoards,
+      });
+      return { config: updatedConfig };
+    });
+
+    if (!result) {
+      res.status(404).json({ error: 'Workspace not found' });
+      return;
+    }
+    if ('error' in result && result.status) {
+      res.status(result.status).json({ error: result.error });
+      return;
+    }
+    res.json(result);
+  });
+
+  // POST /api/lists — create a new list and place it in a board column
+  router.post('/lists', async (req: AuthenticatedRequest, res: Response) => {
+    const parsed = createListSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Invalid list payload' });
+      return;
+    }
+
+    const userId = req.user!.id;
+    const result = await storage.withLock(`user:${userId}`, async () => {
+      const current = await storage.readUserConfig(userId);
+      if (!current) return null;
+
+      const targetBoardId = parsed.data.boardId ?? current.activeBoardId;
+      const boardIdx = current.boards.findIndex((b) => b.id === targetBoardId);
+      if (boardIdx === -1) return { error: 'Board not found', status: 404 as const };
+
+      const newList: BookmarkList = {
+        id: crypto.randomUUID(),
+        title: parsed.data.title,
+        color: parsed.data.color,
+        icon: parsed.data.icon,
+        collapsed: false,
+        items: parsed.data.items,
+      };
+      await storage.writeList(userId, newList);
+
+      const board = current.boards[boardIdx];
+      const colIdx = Math.min(parsed.data.columnIndex, board.columns.length - 1);
+      const nextColumns = board.columns.map((col, idx) =>
+        idx === colIdx ? [...col, newList.id] : [...col],
+      );
+      const nextBoards = [...current.boards];
+      nextBoards[boardIdx] = { ...board, columns: nextColumns };
+
+      const updatedConfig = await storage.writeUserConfig(userId, {
+        ...current,
+        boards: nextBoards,
+      });
+      return { list: newList, config: updatedConfig };
+    });
+
+    if (!result) {
+      res.status(404).json({ error: 'Workspace not found' });
+      return;
+    }
+    if ('error' in result && result.status) {
+      res.status(result.status).json({ error: result.error });
+      return;
+    }
+    res.status(201).json(result);
+  });
+
+  // POST /api/lists/move-item — atomic cross-list bookmark move
+  router.post('/lists/move-item', async (req: AuthenticatedRequest, res: Response) => {
+    const parsed = moveItemSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Invalid move payload' });
+      return;
+    }
+
+    const { sourceListId, targetListId, itemId, targetIndex } = parsed.data;
+    const userId = req.user!.id;
+
+    const result = await storage.withLock(`user:${userId}`, async () => {
+      const source = await storage.readList(userId, sourceListId);
+      if (!source) return { error: 'Source list not found', status: 404 as const };
+
+      const itemIdx = source.items.findIndex((item) => item.id === itemId);
+      if (itemIdx === -1) return { error: 'Bookmark item not found', status: 404 as const };
+
+      const [movedItem] = source.items.splice(itemIdx, 1);
+
+      if (sourceListId === targetListId) {
+        const clamped = Math.max(0, Math.min(targetIndex, source.items.length));
+        source.items.splice(clamped, 0, movedItem);
+        const saved = await storage.writeList(userId, source);
+        return { sourceList: saved, targetList: saved };
+      }
+
+      const target = await storage.readList(userId, targetListId);
+      if (!target) return { error: 'Target list not found', status: 404 as const };
+
+      const clamped = Math.max(0, Math.min(targetIndex, target.items.length));
+      target.items.splice(clamped, 0, movedItem);
+
+      const [savedSource, savedTarget] = await Promise.all([
+        storage.writeList(userId, source),
+        storage.writeList(userId, target),
+      ]);
+      return { sourceList: savedSource, targetList: savedTarget };
+    });
+
+    if ('error' in result && result.status) {
+      res.status(result.status).json({ error: result.error });
+      return;
+    }
+    res.json(result);
+  });
+
+  // PATCH /api/lists/:listId — update list title, color, icon, collapsed, or items
+  router.patch('/lists/:listId', async (req: AuthenticatedRequest, res: Response) => {
+    const listId = String(req.params.listId ?? '');
+    if (!UUID_REGEX.test(listId)) {
+      res.status(400).json({ error: 'Invalid list ID' });
+      return;
+    }
+    const parsed = patchListSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Invalid list update' });
+      return;
+    }
+
+    const userId = req.user!.id;
+    const updated = await storage.withLock(`user:${userId}`, async () => {
+      const existing = await storage.readList(userId, listId);
+      if (!existing) return null;
+      return storage.writeList(userId, {
+        ...existing,
+        ...parsed.data,
+      });
+    });
+
+    if (!updated) {
+      res.status(404).json({ error: 'List not found' });
+      return;
+    }
+    res.json({ list: updated });
+  });
+
+  // DELETE /api/lists/:listId — delete list and remove from board columns
+  router.delete('/lists/:listId', async (req: AuthenticatedRequest, res: Response) => {
+    const listId = String(req.params.listId ?? '');
+    if (!UUID_REGEX.test(listId)) {
+      res.status(400).json({ error: 'Invalid list ID' });
+      return;
+    }
+
+    const userId = req.user!.id;
+    const result = await storage.withLock(`user:${userId}`, async () => {
+      const deleted = await storage.deleteList(userId, listId);
+      if (!deleted) return null;
+
+      const current = await storage.readUserConfig(userId);
+      if (!current) return { config: null };
+
+      const boards = current.boards.map((b) => ({
+        ...b,
+        columns: b.columns.map((col) => col.filter((id) => id !== listId)),
+      }));
+      const updatedConfig = await storage.writeUserConfig(userId, { ...current, boards });
+      return { config: updatedConfig };
+    });
+
+    if (!result) {
+      res.status(404).json({ error: 'List not found' });
+      return;
+    }
+    res.json(result);
+  });
+
+  return router;
+}
