@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   DndContext,
+  DragOverlay,
   KeyboardSensor,
   PointerSensor,
-  closestCorners,
   useDroppable,
   useSensor,
   useSensors,
   type DragEndEvent,
+  type DragOverEvent,
+  type DragStartEvent,
 } from '@dnd-kit/core';
 import {
   SortableContext,
@@ -32,7 +34,9 @@ import {
   makeColDndId,
   makeListDndId,
   parseDndId,
+  sbmCollisionDetection,
 } from '../utils/dndHelpers';
+import { ItemIcon } from './ItemIcon';
 import { TopBar } from './TopBar';
 import { BookmarkListCard } from './BookmarkListCard';
 import { BoardModal, BookmarkModal, ListModal, SettingsModal, type SettingsTab } from './Modals';
@@ -41,10 +45,12 @@ import { UndoToast } from './UndoToast';
 function DroppableColumn({
   colIndex,
   listIds,
+  isDraggingList,
   children,
 }: {
   colIndex: number;
   listIds: string[];
+  isDraggingList: boolean;
   children: ReactNode;
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: makeColDndId(colIndex) });
@@ -55,11 +61,20 @@ function DroppableColumn({
     >
       <div
         ref={setNodeRef}
-        className={`flex flex-col gap-4 min-w-0 min-h-[120px] rounded-xl transition-colors ${
-          isOver ? 'bg-blue-50/50 dark:bg-blue-950/20' : ''
+        className={`flex flex-col gap-4 min-w-0 min-h-[60vh] h-full rounded-xl p-1 -m-1 transition-colors ${
+          isOver && isDraggingList
+            ? 'bg-blue-50/70 dark:bg-blue-950/30 ring-2 ring-dashed ring-blue-400'
+            : isDraggingList && listIds.length === 0
+              ? 'border-2 border-dashed border-slate-200 dark:border-slate-800'
+              : ''
         }`}
       >
         {children}
+        {isDraggingList && listIds.length === 0 && (
+          <div className="flex-1 flex items-center justify-center p-6 text-xs font-medium text-slate-400 dark:text-slate-500">
+            Drop list here
+          </div>
+        )}
       </div>
     </SortableContext>
   );
@@ -112,6 +127,8 @@ export function WorkspaceView({
   const [selectedSearchIdx, setSelectedSearchIdx] = useState(-1);
   const [importStatus, setImportStatus] = useState<string | null>(null);
   const [modal, setModal] = useState<ModalState>({ kind: 'none' });
+  const [activeDragId, setActiveDragId] = useState<string | null>(null);
+  const [overDragId, setOverDragId] = useState<string | null>(null);
   const [undoAction, setUndoAction] = useState<UndoAction | null>(null);
   const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
@@ -472,7 +489,23 @@ export function WorkspaceView({
     setWorkspace((prev) => (prev ? { ...prev, config } : prev));
   }
 
+  function handleDragStart(event: DragStartEvent) {
+    setActiveDragId(String(event.active.id));
+    setOverDragId(null);
+  }
+
+  function handleDragOver(event: DragOverEvent) {
+    setOverDragId(event.over ? String(event.over.id) : null);
+  }
+
+  function handleDragCancel() {
+    setActiveDragId(null);
+    setOverDragId(null);
+  }
+
   async function handleDragEnd(event: DragEndEvent) {
+    setActiveDragId(null);
+    setOverDragId(null);
     if (!workspace || !activeBoard || !event.over) return;
     const activeRaw = String(event.active.id);
     const overRaw = String(event.over.id);
@@ -567,6 +600,16 @@ export function WorkspaceView({
   }
 
   const gridClass = COLUMN_GRID_CLASS[workspace.config.columnCount] ?? COLUMN_GRID_CLASS[4];
+  const activeDragParsed = activeDragId ? parseDndId(activeDragId) : null;
+  const isDraggingList = activeDragParsed?.kind === 'list';
+  const draggedList =
+    activeDragParsed?.kind === 'list' ? workspace.lists[activeDragParsed.listId] : null;
+  const draggedItem =
+    activeDragParsed?.kind === 'item'
+      ? (workspace.lists[activeDragParsed.listId]?.items.find(
+          (it) => it.id === activeDragParsed.itemId,
+        ) ?? null)
+      : null;
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 dark:bg-slate-950">
@@ -603,12 +646,20 @@ export function WorkspaceView({
       <main className="flex-1 max-w-[1600px] w-full mx-auto px-4 py-5">
         <DndContext
           sensors={sensors}
-          collisionDetection={closestCorners}
+          collisionDetection={sbmCollisionDetection}
+          onDragStart={handleDragStart}
+          onDragOver={handleDragOver}
+          onDragCancel={handleDragCancel}
           onDragEnd={(event) => void handleDragEnd(event)}
         >
-          <div className={`grid ${gridClass} gap-4 items-start`}>
+          <div className={`grid ${gridClass} gap-4 items-stretch`}>
             {activeBoard.columns.map((columnListIds, colIndex) => (
-              <DroppableColumn key={colIndex} colIndex={colIndex} listIds={columnListIds}>
+              <DroppableColumn
+                key={colIndex}
+                colIndex={colIndex}
+                listIds={columnListIds}
+                isDraggingList={isDraggingList}
+              >
                 {columnListIds.map((listId) => {
                   const list = workspace.lists[listId];
                   if (!list) return null;
@@ -637,6 +688,10 @@ export function WorkspaceView({
                     return null;
                   }
 
+                  const isListDropTarget =
+                    overDragId === makeListDndId(list.id) &&
+                    activeDragId !== makeListDndId(list.id);
+
                   return (
                     <BookmarkListCard
                       key={list.id}
@@ -647,6 +702,7 @@ export function WorkspaceView({
                       listTitleSize={workspace.config.listTitleSize}
                       bookmarkTitleSize={workspace.config.bookmarkTitleSize}
                       highlightedItemId={highlightedItem?.id ?? null}
+                      isDropTarget={isListDropTarget}
                       dndDisabled={Boolean(normalizedQuery)}
                       itemDndDisabled={workspace.config.sortMode !== 'manual'}
                       onToggleCollapse={() => {
@@ -671,6 +727,43 @@ export function WorkspaceView({
               </DroppableColumn>
             ))}
           </div>
+
+          <DragOverlay dropAnimation={null}>
+            {draggedList && (
+              <div className="rounded-xl border-2 border-blue-500 bg-white dark:bg-slate-900 shadow-xl px-3.5 py-2.5 flex items-center justify-between gap-3 w-64 opacity-95">
+                <div className="flex items-center gap-2 min-w-0">
+                  {draggedList.icon?.type !== 'auto' && (
+                    <ItemIcon
+                      icon={draggedList.icon}
+                      title={draggedList.title}
+                      size={16}
+                      color={draggedList.color}
+                    />
+                  )}
+                  <span
+                    className="font-semibold text-sm truncate"
+                    style={{ color: draggedList.color }}
+                  >
+                    {draggedList.title}
+                  </span>
+                </div>
+                <span className="text-xs text-slate-400 shrink-0">
+                  {draggedList.items.length} links
+                </span>
+              </div>
+            )}
+            {draggedItem && (
+              <div className="rounded-lg border-2 border-blue-500 bg-white dark:bg-slate-900 shadow-lg px-3 py-1.5 flex items-center gap-2 max-w-xs text-sm opacity-95">
+                <ItemIcon
+                  icon={draggedItem.icon}
+                  title={draggedItem.title}
+                  url={draggedItem.url}
+                  size={16}
+                />
+                <span className="truncate font-medium">{draggedItem.title}</span>
+              </div>
+            )}
+          </DragOverlay>
         </DndContext>
       </main>
 

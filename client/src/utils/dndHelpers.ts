@@ -1,3 +1,4 @@
+import { closestCenter, pointerWithin, type CollisionDetection } from '@dnd-kit/core';
 import { arrayMove } from '@dnd-kit/sortable';
 import type { BookmarkList, QuickLink } from '@sbm/shared';
 
@@ -188,3 +189,54 @@ export function computeQuickLinkReorder(
 
   return arrayMove(quickLinks, oldIdx, newIdx);
 }
+
+/**
+ * Type-aware collision detection for nested board/column/list/item Drag & Drop:
+ * - When dragging a list: ignores all bookmark item droppables and self, prefers exact
+ *   pointer hit on another list over its parent column, and falls back cleanly to empty
+ *   columns or closestCenter when scrolling/in gaps.
+ * - When dragging a bookmark item: ignores column droppables, prefers exact pointer hit
+ *   on another bookmark item, and falls back to list droppables (including empty lists).
+ */
+export const sbmCollisionDetection: CollisionDetection = (args) => {
+  const activeRaw = String(args.active.id);
+  const activeParsed = parseDndId(activeRaw);
+
+  if (activeParsed.kind === 'list') {
+    const validContainers = args.droppableContainers.filter((container) => {
+      const id = String(container.id);
+      if (id === activeRaw) return false;
+      const parsed = parseDndId(id);
+      return parsed.kind === 'list' || parsed.kind === 'col';
+    });
+
+    const filteredArgs = { ...args, droppableContainers: validContainers };
+    const pointerHits = pointerWithin(filteredArgs);
+    if (pointerHits.length > 0) {
+      const listHits = pointerHits.filter((c) => parseDndId(String(c.id)).kind === 'list');
+      if (listHits.length > 0) return listHits;
+      return pointerHits;
+    }
+
+    return closestCenter(filteredArgs);
+  }
+
+  if (activeParsed.kind === 'item') {
+    const validContainers = args.droppableContainers.filter((container) => {
+      const parsed = parseDndId(String(container.id));
+      return parsed.kind === 'item' || parsed.kind === 'list';
+    });
+
+    const filteredArgs = { ...args, droppableContainers: validContainers };
+    const pointerHits = pointerWithin(filteredArgs);
+    if (pointerHits.length > 0) {
+      const itemHits = pointerHits.filter((c) => parseDndId(String(c.id)).kind === 'item');
+      if (itemHits.length > 0) return itemHits;
+      return pointerHits;
+    }
+
+    return closestCenter(filteredArgs);
+  }
+
+  return closestCenter(args);
+};

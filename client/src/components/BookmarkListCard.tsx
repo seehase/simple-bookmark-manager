@@ -27,6 +27,7 @@ interface BookmarkListCardProps {
   listTitleSize?: FontSizeOption;
   bookmarkTitleSize?: FontSizeOption;
   highlightedItemId?: string | null;
+  isDropTarget?: boolean;
   dndDisabled?: boolean;
   itemDndDisabled?: boolean;
   onToggleCollapse: () => void;
@@ -128,6 +129,7 @@ export function BookmarkListCard({
   listTitleSize = 'md',
   bookmarkTitleSize = 'md',
   highlightedItemId,
+  isDropTarget = false,
   dndDisabled = false,
   itemDndDisabled = false,
   onToggleCollapse,
@@ -162,7 +164,9 @@ export function BookmarkListCard({
       ref={setNodeRef}
       style={style}
       aria-label={list.title}
-      className={`rounded-xl overflow-hidden ${
+      className={`rounded-xl overflow-hidden transition-shadow ${
+        isDropTarget ? 'ring-2 ring-blue-500 ring-offset-2 dark:ring-offset-slate-950' : ''
+      } ${
         showBorders
           ? 'border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs'
           : 'bg-transparent'

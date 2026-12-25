@@ -9,6 +9,7 @@ import {
   makeListDndId,
   makeQuickLinkDndId,
   parseDndId,
+  sbmCollisionDetection,
 } from '../utils/dndHelpers';
 
 describe('dndHelpers', () => {
@@ -108,5 +109,82 @@ describe('dndHelpers', () => {
     expect(
       computeQuickLinkReorder(qls, makeQuickLinkDndId('q1'), makeQuickLinkDndId('q1')),
     ).toBeNull();
+  });
+
+  it('uses type-aware collision detection: ignores items when dragging lists and prefers lists over columns', () => {
+    const makeContainer = (
+      id: string,
+      rect: { left: number; top: number; width: number; height: number },
+    ) => ({
+      id,
+      rect: { current: { ...rect, right: rect.left + rect.width, bottom: rect.top + rect.height } },
+    });
+
+    const rectMap = new Map([
+      [makeListDndId('l1'), { left: 0, top: 0, width: 200, height: 200, right: 200, bottom: 200 }],
+      [
+        makeListDndId('l2'),
+        { left: 220, top: 0, width: 200, height: 200, right: 420, bottom: 200 },
+      ],
+      [
+        makeItemDndId('l2', 'i1'),
+        { left: 225, top: 40, width: 190, height: 30, right: 415, bottom: 70 },
+      ],
+      [makeColDndId(1), { left: 220, top: 0, width: 200, height: 600, right: 420, bottom: 600 }],
+      [makeColDndId(2), { left: 440, top: 0, width: 200, height: 600, right: 640, bottom: 600 }],
+    ]);
+
+    const droppableContainers = Array.from(rectMap.entries()).map(([id, r]) =>
+      makeContainer(id, r),
+    );
+
+    // Dragging list l1 directly over item i1 inside list l2 -> resolves to list l2 (never item or self)
+    const overListHits = sbmCollisionDetection({
+      active: { id: makeListDndId('l1') },
+      collisionRect: { left: 250, top: 45, width: 100, height: 40, right: 350, bottom: 85 },
+      droppableRects: rectMap,
+      droppableContainers,
+      pointerCoordinates: { x: 260, y: 55 },
+    } as never);
+    expect(overListHits[0]?.id).toBe(makeListDndId('l2'));
+
+    // Dragging list l1 into empty column 2 (even when scrolled down at y=450) -> resolves to col:2
+    const emptyColHits = sbmCollisionDetection({
+      active: { id: makeListDndId('l1') },
+      collisionRect: { left: 460, top: 440, width: 100, height: 40, right: 560, bottom: 480 },
+      droppableRects: rectMap,
+      droppableContainers,
+      pointerCoordinates: { x: 500, y: 450 },
+    } as never);
+    expect(emptyColHits[0]?.id).toBe(makeColDndId(2));
+
+    // Dragging item i1 over list l2 -> resolves to item i1 (ignores col:1)
+    const itemHits = sbmCollisionDetection({
+      active: { id: makeItemDndId('l1', 'i9') },
+      collisionRect: { left: 250, top: 45, width: 100, height: 20, right: 350, bottom: 65 },
+      droppableRects: rectMap,
+      droppableContainers,
+      pointerCoordinates: { x: 260, y: 55 },
+    } as never);
+    expect(itemHits[0]?.id).toBe(makeItemDndId('l2', 'i1'));
+
+    // Fallback to closestCenter when pointer is outside / in a gap (e.g. keyboard drag)
+    const listFallback = sbmCollisionDetection({
+      active: { id: makeListDndId('l1') },
+      collisionRect: { left: 460, top: 440, width: 100, height: 40, right: 560, bottom: 480 },
+      droppableRects: rectMap,
+      droppableContainers,
+      pointerCoordinates: null,
+    } as never);
+    expect(listFallback.length).toBeGreaterThan(0);
+
+    const itemFallback = sbmCollisionDetection({
+      active: { id: makeItemDndId('l1', 'i9') },
+      collisionRect: { left: 250, top: 150, width: 100, height: 20, right: 350, bottom: 170 },
+      droppableRects: rectMap,
+      droppableContainers,
+      pointerCoordinates: { x: 260, y: 155 },
+    } as never);
+    expect(itemFallback[0]?.id).toBe(makeListDndId('l2'));
   });
 });
