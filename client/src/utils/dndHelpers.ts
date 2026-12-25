@@ -1,0 +1,190 @@
+import { arrayMove } from '@dnd-kit/sortable';
+import type { BookmarkList, QuickLink } from '@sbm/shared';
+
+export type ParsedDndId =
+  | { kind: 'item'; listId: string; itemId: string }
+  | { kind: 'list'; listId: string }
+  | { kind: 'col'; colIndex: number }
+  | { kind: 'ql'; quickLinkId: string }
+  | { kind: 'unknown' };
+
+export function makeItemDndId(listId: string, itemId: string): string {
+  return `item:${listId}:${itemId}`;
+}
+
+export function makeListDndId(listId: string): string {
+  return `list:${listId}`;
+}
+
+export function makeColDndId(colIndex: number): string {
+  return `col:${colIndex}`;
+}
+
+export function makeQuickLinkDndId(quickLinkId: string): string {
+  return `ql:${quickLinkId}`;
+}
+
+export function parseDndId(raw: string): ParsedDndId {
+  if (raw.startsWith('item:')) {
+    const parts = raw.split(':');
+    if (parts.length === 3) {
+      return { kind: 'item', listId: parts[1], itemId: parts[2] };
+    }
+  } else if (raw.startsWith('list:')) {
+    return { kind: 'list', listId: raw.slice(5) };
+  } else if (raw.startsWith('col:')) {
+    const colIndex = Number(raw.slice(4));
+    if (Number.isInteger(colIndex) && colIndex >= 0) {
+      return { kind: 'col', colIndex };
+    }
+  } else if (raw.startsWith('ql:')) {
+    return { kind: 'ql', quickLinkId: raw.slice(3) };
+  }
+  return { kind: 'unknown' };
+}
+
+/**
+ * Computes new column arrays when dragging a list within a column or across columns.
+ */
+export function computeListMove(
+  columns: string[][],
+  activeListId: string,
+  overRawId: string,
+): string[][] | null {
+  const sourceColIdx = columns.findIndex((col) => col.includes(activeListId));
+  if (sourceColIdx === -1) return null;
+
+  const over = parseDndId(overRawId);
+  let targetColIdx = -1;
+  let targetRowIdx = -1;
+
+  if (over.kind === 'col') {
+    targetColIdx = over.colIndex;
+    targetRowIdx = columns[targetColIdx]?.length ?? 0;
+  } else if (over.kind === 'list') {
+    if (over.listId === activeListId) return null;
+    targetColIdx = columns.findIndex((col) => col.includes(over.listId));
+    if (targetColIdx === -1) return null;
+    targetRowIdx = columns[targetColIdx].indexOf(over.listId);
+  } else if (over.kind === 'item') {
+    targetColIdx = columns.findIndex((col) => col.includes(over.listId));
+    if (targetColIdx === -1) return null;
+    targetRowIdx = columns[targetColIdx].indexOf(over.listId);
+  } else {
+    return null;
+  }
+
+  if (targetColIdx < 0 || targetColIdx >= columns.length) return null;
+
+  const next = columns.map((col) => [...col]);
+
+  if (sourceColIdx === targetColIdx) {
+    const oldIdx = next[sourceColIdx].indexOf(activeListId);
+    const clampedTarget = Math.min(targetRowIdx, next[sourceColIdx].length - 1);
+    if (oldIdx === clampedTarget) return null;
+    next[sourceColIdx] = arrayMove(next[sourceColIdx], oldIdx, clampedTarget);
+    return next;
+  }
+
+  next[sourceColIdx] = next[sourceColIdx].filter((id) => id !== activeListId);
+  const clamped = Math.max(0, Math.min(targetRowIdx, next[targetColIdx].length));
+  next[targetColIdx].splice(clamped, 0, activeListId);
+  return next;
+}
+
+export interface ItemMovePlan {
+  sourceListId: string;
+  targetListId: string;
+  itemId: string;
+  targetIndex: number;
+  nextLists: Record<string, BookmarkList>;
+}
+
+/**
+ * Computes optimistic state and backend payload when dragging a bookmark item
+ * within a list or across two different lists (including empty lists).
+ */
+export function computeItemMove(
+  lists: Record<string, BookmarkList>,
+  sourceListId: string,
+  itemId: string,
+  overRawId: string,
+): ItemMovePlan | null {
+  const sourceList = lists[sourceListId];
+  if (!sourceList) return null;
+
+  const sourceIdx = sourceList.items.findIndex((it) => it.id === itemId);
+  if (sourceIdx === -1) return null;
+
+  const over = parseDndId(overRawId);
+  let targetListId: string;
+  let targetIndex: number;
+
+  if (over.kind === 'item') {
+    targetListId = over.listId;
+    const targetList = lists[targetListId];
+    if (!targetList) return null;
+    const overIdx = targetList.items.findIndex((it) => it.id === over.itemId);
+    if (overIdx === -1) return null;
+    if (sourceListId === targetListId && sourceIdx === overIdx) return null;
+    targetIndex = overIdx;
+  } else if (over.kind === 'list') {
+    targetListId = over.listId;
+    const targetList = lists[targetListId];
+    if (!targetList) return null;
+    if (sourceListId === targetListId) return null;
+    targetIndex = targetList.items.length;
+  } else {
+    return null;
+  }
+
+  if (sourceListId === targetListId) {
+    const reordered = arrayMove(sourceList.items, sourceIdx, targetIndex);
+    return {
+      sourceListId,
+      targetListId,
+      itemId,
+      targetIndex,
+      nextLists: {
+        ...lists,
+        [sourceListId]: { ...sourceList, items: reordered },
+      },
+    };
+  }
+
+  const targetList = lists[targetListId];
+  const nextSourceItems = sourceList.items.filter((it) => it.id !== itemId);
+  const movedItem = sourceList.items[sourceIdx];
+  const nextTargetItems = [...targetList.items];
+  const clamped = Math.max(0, Math.min(targetIndex, nextTargetItems.length));
+  nextTargetItems.splice(clamped, 0, movedItem);
+
+  return {
+    sourceListId,
+    targetListId,
+    itemId,
+    targetIndex: clamped,
+    nextLists: {
+      ...lists,
+      [sourceListId]: { ...sourceList, items: nextSourceItems },
+      [targetListId]: { ...targetList, items: nextTargetItems },
+    },
+  };
+}
+
+export function computeQuickLinkReorder(
+  quickLinks: QuickLink[],
+  activeRawId: string,
+  overRawId: string,
+): QuickLink[] | null {
+  const active = parseDndId(activeRawId);
+  const over = parseDndId(overRawId);
+  if (active.kind !== 'ql' || over.kind !== 'ql') return null;
+  if (active.quickLinkId === over.quickLinkId) return null;
+
+  const oldIdx = quickLinks.findIndex((q) => q.id === active.quickLinkId);
+  const newIdx = quickLinks.findIndex((q) => q.id === over.quickLinkId);
+  if (oldIdx === -1 || newIdx === -1) return null;
+
+  return arrayMove(quickLinks, oldIdx, newIdx);
+}

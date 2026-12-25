@@ -1,3 +1,5 @@
+import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
 import {
   ChevronDown,
   ChevronRight,
@@ -8,6 +10,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import type { BookmarkItem, BookmarkList } from '@sbm/shared';
+import { makeItemDndId, makeListDndId } from '../utils/dndHelpers';
 import { ItemIcon } from './ItemIcon';
 
 interface BookmarkListCardProps {
@@ -15,7 +18,7 @@ interface BookmarkListCardProps {
   items: BookmarkItem[];
   openInNewTab: boolean;
   highlightedItemId?: string | null;
-  dragHandleProps?: Record<string, unknown>;
+  dndDisabled?: boolean;
   onToggleCollapse: () => void;
   onEditList: () => void;
   onDeleteList: () => void;
@@ -24,12 +27,93 @@ interface BookmarkListCardProps {
   onDeleteItem: (item: BookmarkItem) => void;
 }
 
+function SortableBookmarkRow({
+  listId,
+  item,
+  linkTarget,
+  isHighlighted,
+  dndDisabled,
+  onEditItem,
+  onDeleteItem,
+}: {
+  listId: string;
+  item: BookmarkItem;
+  linkTarget: '_blank' | '_self';
+  isHighlighted: boolean;
+  dndDisabled: boolean;
+  onEditItem: (item: BookmarkItem) => void;
+  onDeleteItem: (item: BookmarkItem) => void;
+}) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+    id: makeItemDndId(listId, item.id),
+    disabled: dndDisabled,
+  });
+
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    opacity: isDragging ? 0.45 : 1,
+  };
+
+  return (
+    <li
+      ref={setNodeRef}
+      style={style}
+      className={`group/item flex items-center justify-between gap-1.5 px-2.5 py-1.5 text-sm transition-colors ${
+        isHighlighted
+          ? 'bg-blue-50 dark:bg-blue-950/60'
+          : 'hover:bg-slate-50 dark:hover:bg-slate-800/60'
+      }`}
+    >
+      {!dndDisabled && (
+        <button
+          type="button"
+          aria-label={`Drag bookmark ${item.title}`}
+          className="text-slate-300 dark:text-slate-600 opacity-0 group-hover/item:opacity-100 hover:text-slate-500 cursor-grab active:cursor-grabbing shrink-0"
+          {...attributes}
+          {...listeners}
+        >
+          <GripVertical className="w-3.5 h-3.5" />
+        </button>
+      )}
+      <a
+        href={item.url}
+        target={linkTarget}
+        rel="noopener noreferrer"
+        title={item.url}
+        className="flex items-center gap-2 min-w-0 flex-1 text-slate-700 dark:text-slate-200 hover:text-blue-600 dark:hover:text-blue-400"
+      >
+        <ItemIcon icon={item.icon} title={item.title} url={item.url} size={16} />
+        <span className="truncate">{item.title}</span>
+      </a>
+      <span className="hidden group-hover/item:inline-flex items-center gap-0.5 shrink-0">
+        <button
+          type="button"
+          aria-label={`Edit bookmark ${item.title}`}
+          onClick={() => onEditItem(item)}
+          className="p-1 rounded text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+        >
+          <Pencil className="w-3 h-3" />
+        </button>
+        <button
+          type="button"
+          aria-label={`Delete bookmark ${item.title}`}
+          onClick={() => onDeleteItem(item)}
+          className="p-1 rounded text-slate-400 hover:text-red-600 cursor-pointer"
+        >
+          <Trash2 className="w-3 h-3" />
+        </button>
+      </span>
+    </li>
+  );
+}
+
 export function BookmarkListCard({
   list,
   items,
   openInNewTab,
   highlightedItemId,
-  dragHandleProps,
+  dndDisabled = false,
   onToggleCollapse,
   onEditList,
   onDeleteList,
@@ -38,6 +122,16 @@ export function BookmarkListCard({
   onDeleteItem,
 }: BookmarkListCardProps) {
   const linkTarget = openInNewTab ? '_blank' : '_self';
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+    id: makeListDndId(list.id),
+    disabled: dndDisabled,
+  });
+
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    opacity: isDragging ? 0.5 : 1,
+  };
 
   function handleOpenAll() {
     for (const item of items) {
@@ -47,18 +141,21 @@ export function BookmarkListCard({
 
   return (
     <section
+      ref={setNodeRef}
+      style={style}
       aria-label={list.title}
       className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs overflow-hidden"
     >
       {/* List Header */}
       <div className="group flex items-center justify-between gap-2 px-3 py-2 border-b border-slate-100 dark:border-slate-800">
         <div className="flex items-center gap-1.5 min-w-0">
-          {dragHandleProps && (
+          {!dndDisabled && (
             <button
               type="button"
               aria-label={`Drag list ${list.title}`}
-              className="text-slate-300 dark:text-slate-600 hover:text-slate-500 cursor-grab active:cursor-grabbing"
-              {...dragHandleProps}
+              className="text-slate-300 dark:text-slate-600 hover:text-slate-500 cursor-grab active:cursor-grabbing shrink-0"
+              {...attributes}
+              {...listeners}
             >
               <GripVertical className="w-4 h-4" />
             </button>
@@ -128,54 +225,31 @@ export function BookmarkListCard({
 
       {/* Items */}
       {!list.collapsed && (
-        <ul className="divide-y divide-slate-50 dark:divide-slate-800/50 py-1 min-h-[2rem]">
-          {items.length === 0 ? (
-            <li className="px-3 py-2 text-xs text-slate-400 italic">No bookmarks yet</li>
-          ) : (
-            items.map((item) => {
-              const isHighlighted = highlightedItemId === item.id;
-              return (
-                <li
+        <SortableContext
+          items={items.map((it) => makeItemDndId(list.id, it.id))}
+          strategy={verticalListSortingStrategy}
+        >
+          <ul className="divide-y divide-slate-50 dark:divide-slate-800/50 py-1 min-h-[2.25rem]">
+            {items.length === 0 ? (
+              <li className="px-3 py-2 text-xs text-slate-400 italic">
+                Drop bookmarks here or click +
+              </li>
+            ) : (
+              items.map((item) => (
+                <SortableBookmarkRow
                   key={item.id}
-                  className={`group/item flex items-center justify-between gap-2 px-3 py-1.5 text-sm transition-colors ${
-                    isHighlighted
-                      ? 'bg-blue-50 dark:bg-blue-950/60'
-                      : 'hover:bg-slate-50 dark:hover:bg-slate-800/60'
-                  }`}
-                >
-                  <a
-                    href={item.url}
-                    target={linkTarget}
-                    rel="noopener noreferrer"
-                    title={item.url}
-                    className="flex items-center gap-2 min-w-0 flex-1 text-slate-700 dark:text-slate-200 hover:text-blue-600 dark:hover:text-blue-400"
-                  >
-                    <ItemIcon icon={item.icon} title={item.title} url={item.url} size={16} />
-                    <span className="truncate">{item.title}</span>
-                  </a>
-                  <span className="hidden group-hover/item:inline-flex items-center gap-0.5 shrink-0">
-                    <button
-                      type="button"
-                      aria-label={`Edit bookmark ${item.title}`}
-                      onClick={() => onEditItem(item)}
-                      className="p-1 rounded text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
-                    >
-                      <Pencil className="w-3 h-3" />
-                    </button>
-                    <button
-                      type="button"
-                      aria-label={`Delete bookmark ${item.title}`}
-                      onClick={() => onDeleteItem(item)}
-                      className="p-1 rounded text-slate-400 hover:text-red-600 cursor-pointer"
-                    >
-                      <Trash2 className="w-3 h-3" />
-                    </button>
-                  </span>
-                </li>
-              );
-            })
-          )}
-        </ul>
+                  listId={list.id}
+                  item={item}
+                  linkTarget={linkTarget}
+                  isHighlighted={highlightedItemId === item.id}
+                  dndDisabled={dndDisabled}
+                  onEditItem={onEditItem}
+                  onDeleteItem={onDeleteItem}
+                />
+              ))
+            )}
+          </ul>
+        </SortableContext>
       )}
     </section>
   );

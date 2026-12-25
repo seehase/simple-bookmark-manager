@@ -1,4 +1,19 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  DndContext,
+  KeyboardSensor,
+  PointerSensor,
+  closestCorners,
+  useDroppable,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from '@dnd-kit/core';
+import {
+  SortableContext,
+  sortableKeyboardCoordinates,
+  verticalListSortingStrategy,
+} from '@dnd-kit/sortable';
 import type {
   Board,
   BookmarkItem,
@@ -10,10 +25,44 @@ import type {
   WorkspacePayload,
 } from '@sbm/shared';
 import { workspaceApi } from '../api/client';
+import {
+  computeItemMove,
+  computeListMove,
+  makeColDndId,
+  makeListDndId,
+  parseDndId,
+} from '../utils/dndHelpers';
 import { TopBar } from './TopBar';
 import { BookmarkListCard } from './BookmarkListCard';
 import { BoardModal, BookmarkModal, ListModal, SettingsModal } from './Modals';
 import { UndoToast } from './UndoToast';
+
+function DroppableColumn({
+  colIndex,
+  listIds,
+  children,
+}: {
+  colIndex: number;
+  listIds: string[];
+  children: ReactNode;
+}) {
+  const { setNodeRef, isOver } = useDroppable({ id: makeColDndId(colIndex) });
+  return (
+    <SortableContext
+      items={listIds.map((id) => makeListDndId(id))}
+      strategy={verticalListSortingStrategy}
+    >
+      <div
+        ref={setNodeRef}
+        className={`flex flex-col gap-4 min-w-0 min-h-[120px] rounded-xl transition-colors ${
+          isOver ? 'bg-blue-50/50 dark:bg-blue-950/20' : ''
+        }`}
+      >
+        {children}
+      </div>
+    </SortableContext>
+  );
+}
 
 interface WorkspaceViewProps {
   user: UserPublic;
@@ -63,6 +112,11 @@ export function WorkspaceView({
   const [undoAction, setUndoAction] = useState<UndoAction | null>(null);
   const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
 
   const loadWorkspace = useCallback(
     async (currentEtag?: string | null) => {
@@ -286,6 +340,75 @@ export function WorkspaceView({
     setWorkspace((prev) => (prev ? { ...prev, config } : prev));
   }
 
+  async function handleDragEnd(event: DragEndEvent) {
+    if (!workspace || !activeBoard || !event.over) return;
+    const activeRaw = String(event.active.id);
+    const overRaw = String(event.over.id);
+    if (activeRaw === overRaw) return;
+
+    const parsedActive = parseDndId(activeRaw);
+
+    if (parsedActive.kind === 'list') {
+      const nextColumns = computeListMove(activeBoard.columns, parsedActive.listId, overRaw);
+      if (!nextColumns) return;
+
+      const prevWorkspace = workspace;
+      const nextBoards = workspace.config.boards.map((b) =>
+        b.id === activeBoard.id ? { ...b, columns: nextColumns } : b,
+      );
+      setWorkspace({
+        ...workspace,
+        config: { ...workspace.config, boards: nextBoards },
+      });
+
+      try {
+        const { config } = await workspaceApi.updateBoard(activeBoard.id, {
+          columns: nextColumns,
+        });
+        setWorkspace((prev) => (prev ? { ...prev, config } : prev));
+      } catch {
+        setWorkspace(prevWorkspace);
+      }
+      return;
+    }
+
+    if (parsedActive.kind === 'item') {
+      const plan = computeItemMove(
+        workspace.lists,
+        parsedActive.listId,
+        parsedActive.itemId,
+        overRaw,
+      );
+      if (!plan) return;
+
+      const prevWorkspace = workspace;
+      setWorkspace({ ...workspace, lists: plan.nextLists });
+
+      try {
+        const { sourceList, targetList } = await workspaceApi.moveItem({
+          sourceListId: plan.sourceListId,
+          targetListId: plan.targetListId,
+          itemId: plan.itemId,
+          targetIndex: plan.targetIndex,
+        });
+        setWorkspace((prev) =>
+          prev
+            ? {
+                ...prev,
+                lists: {
+                  ...prev.lists,
+                  [sourceList.id]: sourceList,
+                  [targetList.id]: targetList,
+                },
+              }
+            : prev,
+        );
+      } catch {
+        setWorkspace(prevWorkspace);
+      }
+    }
+  }
+
   if (loading) {
     return (
       <main className="min-h-screen flex items-center justify-center p-6">
@@ -330,6 +453,12 @@ export function WorkspaceView({
         onAddQuickLink={() => setModal({ kind: 'add-quicklink' })}
         onEditQuickLink={(quickLink) => setModal({ kind: 'edit-quicklink', quickLink })}
         onDeleteQuickLink={(ql) => void handleDeleteQuickLink(ql)}
+        onReorderQuickLinks={(nextQuickLinks) => {
+          setWorkspace((prev) =>
+            prev ? { ...prev, config: { ...prev.config, quickLinks: nextQuickLinks } } : prev,
+          );
+          void handleUpdateConfig({ quickLinks: nextQuickLinks });
+        }}
         onAddList={() => setModal({ kind: 'add-list', columnIndex: 0 })}
         onToggleTheme={() => void handleToggleTheme()}
         onOpenSettings={() => setModal({ kind: 'settings' })}
@@ -337,58 +466,65 @@ export function WorkspaceView({
       />
 
       <main className="flex-1 max-w-[1600px] w-full mx-auto px-4 py-5">
-        <div className={`grid ${gridClass} gap-4 items-start`}>
-          {activeBoard.columns.map((columnListIds, colIndex) => (
-            <div key={colIndex} className="flex flex-col gap-4 min-w-0">
-              {columnListIds.map((listId) => {
-                const list = workspace.lists[listId];
-                if (!list) return null;
+        <DndContext
+          sensors={sensors}
+          collisionDetection={closestCorners}
+          onDragEnd={(event) => void handleDragEnd(event)}
+        >
+          <div className={`grid ${gridClass} gap-4 items-start`}>
+            {activeBoard.columns.map((columnListIds, colIndex) => (
+              <DroppableColumn key={colIndex} colIndex={colIndex} listIds={columnListIds}>
+                {columnListIds.map((listId) => {
+                  const list = workspace.lists[listId];
+                  if (!list) return null;
 
-                const filteredItems = normalizedQuery
-                  ? list.items.filter(
-                      (item) =>
-                        item.title.toLowerCase().includes(normalizedQuery) ||
-                        item.url.toLowerCase().includes(normalizedQuery) ||
-                        list.title.toLowerCase().includes(normalizedQuery),
-                    )
-                  : list.items;
+                  const filteredItems = normalizedQuery
+                    ? list.items.filter(
+                        (item) =>
+                          item.title.toLowerCase().includes(normalizedQuery) ||
+                          item.url.toLowerCase().includes(normalizedQuery) ||
+                          list.title.toLowerCase().includes(normalizedQuery),
+                      )
+                    : list.items;
 
-                if (
-                  normalizedQuery &&
-                  filteredItems.length === 0 &&
-                  !list.title.toLowerCase().includes(normalizedQuery)
-                ) {
-                  return null;
-                }
+                  if (
+                    normalizedQuery &&
+                    filteredItems.length === 0 &&
+                    !list.title.toLowerCase().includes(normalizedQuery)
+                  ) {
+                    return null;
+                  }
 
-                return (
-                  <BookmarkListCard
-                    key={list.id}
-                    list={list}
-                    items={filteredItems}
-                    openInNewTab={workspace.config.openLinksInNewTab}
-                    onToggleCollapse={() => {
-                      void workspaceApi
-                        .updateList(list.id, { collapsed: !list.collapsed })
-                        .then(({ list: updated }) =>
-                          setWorkspace((prev) =>
-                            prev
-                              ? { ...prev, lists: { ...prev.lists, [updated.id]: updated } }
-                              : prev,
-                          ),
-                        );
-                    }}
-                    onEditList={() => setModal({ kind: 'edit-list', list })}
-                    onDeleteList={() => void handleDeleteList(list)}
-                    onAddItem={() => setModal({ kind: 'add-item', listId: list.id })}
-                    onEditItem={(item) => setModal({ kind: 'edit-item', listId: list.id, item })}
-                    onDeleteItem={(item) => void handleDeleteItem(list.id, item)}
-                  />
-                );
-              })}
-            </div>
-          ))}
-        </div>
+                  return (
+                    <BookmarkListCard
+                      key={list.id}
+                      list={list}
+                      items={filteredItems}
+                      openInNewTab={workspace.config.openLinksInNewTab}
+                      dndDisabled={Boolean(normalizedQuery)}
+                      onToggleCollapse={() => {
+                        void workspaceApi
+                          .updateList(list.id, { collapsed: !list.collapsed })
+                          .then(({ list: updated }) =>
+                            setWorkspace((prev) =>
+                              prev
+                                ? { ...prev, lists: { ...prev.lists, [updated.id]: updated } }
+                                : prev,
+                            ),
+                          );
+                      }}
+                      onEditList={() => setModal({ kind: 'edit-list', list })}
+                      onDeleteList={() => void handleDeleteList(list)}
+                      onAddItem={() => setModal({ kind: 'add-item', listId: list.id })}
+                      onEditItem={(item) => setModal({ kind: 'edit-item', listId: list.id, item })}
+                      onDeleteItem={(item) => void handleDeleteItem(list.id, item)}
+                    />
+                  );
+                })}
+              </DroppableColumn>
+            ))}
+          </div>
+        </DndContext>
       </main>
 
       {(modal.kind === 'add-list' || modal.kind === 'edit-list') && (

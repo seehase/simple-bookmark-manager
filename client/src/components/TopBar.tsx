@@ -1,5 +1,15 @@
 import type { FormEvent, RefObject } from 'react';
 import {
+  DndContext,
+  PointerSensor,
+  closestCenter,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from '@dnd-kit/core';
+import { SortableContext, horizontalListSortingStrategy, useSortable } from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
+import {
   Bookmark,
   LogOut,
   Moon,
@@ -12,6 +22,7 @@ import {
   X,
 } from 'lucide-react';
 import type { Board, QuickLink, UserConfig } from '@sbm/shared';
+import { computeQuickLinkReorder, makeQuickLinkDndId } from '../utils/dndHelpers';
 import { ItemIcon } from './ItemIcon';
 
 interface TopBarProps {
@@ -29,10 +40,71 @@ interface TopBarProps {
   onAddQuickLink: () => void;
   onEditQuickLink: (ql: QuickLink) => void;
   onDeleteQuickLink: (ql: QuickLink) => void;
+  onReorderQuickLinks: (nextQuickLinks: QuickLink[]) => void;
   onAddList: () => void;
   onToggleTheme: () => void;
   onOpenSettings: () => void;
   onLogout: () => void;
+}
+
+function SortableQuickLinkPill({
+  ql,
+  linkTarget,
+  onEdit,
+  onDelete,
+}: {
+  ql: QuickLink;
+  linkTarget: '_blank' | '_self';
+  onEdit: (ql: QuickLink) => void;
+  onDelete: (ql: QuickLink) => void;
+}) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+    id: makeQuickLinkDndId(ql.id),
+  });
+
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    opacity: isDragging ? 0.5 : 1,
+  };
+
+  return (
+    <div
+      ref={setNodeRef}
+      style={style}
+      {...attributes}
+      {...listeners}
+      className="group inline-flex items-center gap-1.5 rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-1 text-xs shrink-0 hover:border-blue-400 transition-colors cursor-grab active:cursor-grabbing"
+    >
+      <a
+        href={ql.url}
+        target={linkTarget}
+        rel="noopener noreferrer"
+        className="inline-flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-200 hover:text-blue-600 dark:hover:text-blue-400"
+      >
+        <ItemIcon icon={ql.icon} title={ql.title} url={ql.url} size={14} />
+        <span className="max-w-[120px] truncate">{ql.title}</span>
+      </a>
+      <span className="hidden group-hover:inline-flex items-center gap-0.5 ml-0.5">
+        <button
+          type="button"
+          aria-label={`Edit quick link ${ql.title}`}
+          onClick={() => onEdit(ql)}
+          className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+        >
+          <Pencil className="w-3 h-3" />
+        </button>
+        <button
+          type="button"
+          aria-label={`Delete quick link ${ql.title}`}
+          onClick={() => onDelete(ql)}
+          className="text-slate-400 hover:text-red-500 cursor-pointer"
+        >
+          <Trash2 className="w-3 h-3" />
+        </button>
+      </span>
+    </div>
+  );
 }
 
 export function TopBar({
@@ -50,16 +122,30 @@ export function TopBar({
   onAddQuickLink,
   onEditQuickLink,
   onDeleteQuickLink,
+  onReorderQuickLinks,
   onAddList,
   onToggleTheme,
   onOpenSettings,
   onLogout,
 }: TopBarProps) {
   const linkTarget = config.openLinksInNewTab ? '_blank' : '_self';
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
 
   function handleFormSubmit(e: FormEvent) {
     e.preventDefault();
     onSearchSubmit();
+  }
+
+  function handleQuickLinkDragEnd(event: DragEndEvent) {
+    if (!event.over) return;
+    const reordered = computeQuickLinkReorder(
+      config.quickLinks,
+      String(event.active.id),
+      String(event.over.id),
+    );
+    if (reordered) {
+      onReorderQuickLinks(reordered);
+    }
   }
 
   return (
@@ -195,46 +281,32 @@ export function TopBar({
         </div>
       </div>
 
-      {/* Row 2: Quick-Links Strip */}
+      {/* Row 2: Draggable Quick-Links Strip */}
       <div className="border-t border-slate-100 dark:border-slate-800/80 bg-slate-50/70 dark:bg-slate-950/40">
         <div className="max-w-[1600px] mx-auto px-4 py-1.5 flex items-center gap-2 overflow-x-auto">
           <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 shrink-0">
             Quick Links
           </span>
-          {config.quickLinks.map((ql) => (
-            <div
-              key={ql.id}
-              className="group inline-flex items-center gap-1.5 rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-1 text-xs shrink-0 hover:border-blue-400 transition-colors"
+          <DndContext
+            sensors={sensors}
+            collisionDetection={closestCenter}
+            onDragEnd={handleQuickLinkDragEnd}
+          >
+            <SortableContext
+              items={config.quickLinks.map((ql) => makeQuickLinkDndId(ql.id))}
+              strategy={horizontalListSortingStrategy}
             >
-              <a
-                href={ql.url}
-                target={linkTarget}
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-200 hover:text-blue-600 dark:hover:text-blue-400"
-              >
-                <ItemIcon icon={ql.icon} title={ql.title} url={ql.url} size={14} />
-                <span className="max-w-[120px] truncate">{ql.title}</span>
-              </a>
-              <span className="hidden group-hover:inline-flex items-center gap-0.5 ml-0.5">
-                <button
-                  type="button"
-                  aria-label={`Edit quick link ${ql.title}`}
-                  onClick={() => onEditQuickLink(ql)}
-                  className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
-                >
-                  <Pencil className="w-3 h-3" />
-                </button>
-                <button
-                  type="button"
-                  aria-label={`Delete quick link ${ql.title}`}
-                  onClick={() => onDeleteQuickLink(ql)}
-                  className="text-slate-400 hover:text-red-500 cursor-pointer"
-                >
-                  <Trash2 className="w-3 h-3" />
-                </button>
-              </span>
-            </div>
-          ))}
+              {config.quickLinks.map((ql) => (
+                <SortableQuickLinkPill
+                  key={ql.id}
+                  ql={ql}
+                  linkTarget={linkTarget}
+                  onEdit={onEditQuickLink}
+                  onDelete={onDeleteQuickLink}
+                />
+              ))}
+            </SortableContext>
+          </DndContext>
           <button
             type="button"
             onClick={onAddQuickLink}
