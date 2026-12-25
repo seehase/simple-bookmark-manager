@@ -9,16 +9,26 @@ import {
   Plus,
   Trash2,
 } from 'lucide-react';
-import type { BookmarkItem, BookmarkList } from '@sbm/shared';
+import type { BookmarkItem, BookmarkList, FontSizeOption } from '@sbm/shared';
 import { makeItemDndId, makeListDndId } from '../utils/dndHelpers';
 import { ItemIcon } from './ItemIcon';
+
+const TITLE_SIZE_CLASS: Record<FontSizeOption, string> = {
+  sm: 'text-xs',
+  md: 'text-sm',
+  lg: 'text-base',
+};
 
 interface BookmarkListCardProps {
   list: BookmarkList;
   items: BookmarkItem[];
   openInNewTab: boolean;
+  showBorders?: boolean;
+  listTitleSize?: FontSizeOption;
+  bookmarkTitleSize?: FontSizeOption;
   highlightedItemId?: string | null;
   dndDisabled?: boolean;
+  itemDndDisabled?: boolean;
   onToggleCollapse: () => void;
   onEditList: () => void;
   onDeleteList: () => void;
@@ -31,6 +41,7 @@ function SortableBookmarkRow({
   listId,
   item,
   linkTarget,
+  fontSizeClass,
   isHighlighted,
   dndDisabled,
   onEditItem,
@@ -39,6 +50,7 @@ function SortableBookmarkRow({
   listId: string;
   item: BookmarkItem;
   linkTarget: '_blank' | '_self';
+  fontSizeClass: string;
   isHighlighted: boolean;
   dndDisabled: boolean;
   onEditItem: (item: BookmarkItem) => void;
@@ -59,7 +71,7 @@ function SortableBookmarkRow({
     <li
       ref={setNodeRef}
       style={style}
-      className={`group/item flex items-center justify-between gap-1.5 px-2.5 py-1.5 text-sm transition-colors ${
+      className={`group/item flex items-center justify-between gap-1.5 px-2.5 py-1.5 ${fontSizeClass} transition-colors ${
         isHighlighted
           ? 'bg-blue-50 dark:bg-blue-950/60'
           : 'hover:bg-slate-50 dark:hover:bg-slate-800/60'
@@ -112,8 +124,12 @@ export function BookmarkListCard({
   list,
   items,
   openInNewTab,
+  showBorders = true,
+  listTitleSize = 'md',
+  bookmarkTitleSize = 'md',
   highlightedItemId,
   dndDisabled = false,
+  itemDndDisabled = false,
   onToggleCollapse,
   onEditList,
   onDeleteList,
@@ -122,6 +138,8 @@ export function BookmarkListCard({
   onDeleteItem,
 }: BookmarkListCardProps) {
   const linkTarget = openInNewTab ? '_blank' : '_self';
+  const listTitleClass = TITLE_SIZE_CLASS[listTitleSize];
+  const bookmarkTitleClass = TITLE_SIZE_CLASS[bookmarkTitleSize];
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: makeListDndId(list.id),
     disabled: dndDisabled,
@@ -144,10 +162,18 @@ export function BookmarkListCard({
       ref={setNodeRef}
       style={style}
       aria-label={list.title}
-      className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs overflow-hidden"
+      className={`rounded-xl overflow-hidden ${
+        showBorders
+          ? 'border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs'
+          : 'bg-transparent'
+      }`}
     >
       {/* List Header */}
-      <div className="group flex items-center justify-between gap-2 px-3 py-2 border-b border-slate-100 dark:border-slate-800">
+      <div
+        className={`group flex items-center justify-between gap-2 px-3 py-2 ${
+          showBorders ? 'border-b border-slate-100 dark:border-slate-800' : ''
+        }`}
+      >
         <div className="flex items-center gap-1.5 min-w-0">
           {!dndDisabled && (
             <button
@@ -175,7 +201,7 @@ export function BookmarkListCard({
           {list.icon?.type !== 'auto' && (
             <ItemIcon icon={list.icon} title={list.title} size={15} color={list.color} />
           )}
-          <h2 className="font-semibold text-sm truncate" style={{ color: list.color }}>
+          <h2 className={`font-semibold truncate ${listTitleClass}`} style={{ color: list.color }}>
             {list.title}
           </h2>
           <span className="text-[11px] text-slate-400 shrink-0">{items.length}</span>
@@ -241,8 +267,9 @@ export function BookmarkListCard({
                   listId={list.id}
                   item={item}
                   linkTarget={linkTarget}
+                  fontSizeClass={bookmarkTitleClass}
                   isHighlighted={highlightedItemId === item.id}
-                  dndDisabled={dndDisabled}
+                  dndDisabled={dndDisabled || itemDndDisabled}
                   onEditItem={onEditItem}
                   onDeleteItem={onDeleteItem}
                 />

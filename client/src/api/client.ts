@@ -236,10 +236,13 @@ export const toolsApi = {
   importBookmarks(
     format: 'json' | 'html',
     content: string,
-  ): Promise<{ importedLists: number; importedBookmarks: number }> {
-    return apiFetch<{ importedLists: number; importedBookmarks: number }>('/api/import', {
-      method: 'POST',
-      body: JSON.stringify({ format, content }),
-    });
+  ): Promise<{ importedBoards: number; importedLists: number; importedBookmarks: number }> {
+    return apiFetch<{ importedBoards: number; importedLists: number; importedBookmarks: number }>(
+      '/api/import',
+      {
+        method: 'POST',
+        body: JSON.stringify({ format, content }),
+      },
+    );
   },
 };

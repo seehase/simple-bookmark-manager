@@ -3,7 +3,13 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { Router, type Response } from 'express';
 import { z } from 'zod';
-import { isSafeHttpUrl, type BookmarkItem, type BookmarkList } from '@sbm/shared';
+import {
+  isSafeHttpUrl,
+  type Board,
+  type BookmarkItem,
+  type BookmarkList,
+  type WorkspacePayload,
+} from '@sbm/shared';
 import type { AppConfig } from '../config.js';
 import type { AuthService } from '../auth/authService.js';
 import { createRequireAuth, type AuthenticatedRequest } from '../auth/middleware.js';
@@ -20,8 +26,10 @@ const DOMAIN_REGEX = /^[a-zA-Z0-9.-]{1,253}$/;
 
 const importBodySchema = z.object({
   format: z.enum(['json', 'html']),
-  content: z.string().min(1).max(2_000_000),
+  content: z.string().min(1).max(5_000_000),
 });
+
+const IMPORT_COLORS = ['#3b82f6', '#10b981', '#8b5cf6', '#f59e0b', '#ef4444', '#06b6d4', '#ec4899'];
 
 function escapeHtml(text: string): string {
   return text
@@ -30,6 +38,19 @@ function escapeHtml(text: string): string {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
+}
+
+function decodeHtmlEntities(text: string): string {
+  return text
+    .replace(/<[^>]+>/g, '')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&#160;|&nbsp;/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 export function buildNetscapeHtml(lists: BookmarkList[]): string {
@@ -53,43 +74,151 @@ export function buildNetscapeHtml(lists: BookmarkList[]): string {
   return `${lines.join('\n')}\n`;
 }
 
-export function parseNetscapeHtml(html: string): { title: string; items: BookmarkItem[] }[] {
-  const groups: { title: string; items: BookmarkItem[] }[] = [];
-  let current: { title: string; items: BookmarkItem[] } = { title: 'Imported', items: [] };
+export function buildNetscapeHtmlFromWorkspace(workspace: WorkspacePayload): string {
+  const lines = [
+    '<!DOCTYPE NETSCAPE-Bookmark-file-1>',
+    '<META HTTP-EQUIV="Content-Type" CONTENT="text/html; charset=UTF-8">',
+    '<TITLE>SBM Bookmarks</TITLE>',
+    '<H1>SBM Bookmarks</H1>',
+    '<DL><p>',
+  ];
+  for (const board of workspace.config.boards) {
+    lines.push(`  <DT><H3>${escapeHtml(board.title)}</H3>`);
+    lines.push('  <DL><p>');
+    for (const listId of board.columns.flat()) {
+      const list = workspace.lists[listId];
+      if (!list) continue;
+      lines.push(`    <DT><H3>${escapeHtml(list.title)}</H3>`);
+      lines.push('    <DL><p>');
+      for (const item of list.items) {
+        if (!isSafeHttpUrl(item.url)) continue;
+        lines.push(`      <DT><A HREF="${escapeHtml(item.url)}">${escapeHtml(item.title)}</A>`);
+      }
+      lines.push('    </DL><p>');
+    }
+    lines.push('  </DL><p>');
+  }
+  lines.push('</DL><p>');
+  return `${lines.join('\n')}\n`;
+}
 
-  const tokenRegex = /<H3[^>]*>([\s\S]*?)<\/H3>|<A[^>]*HREF="([^"]+)"[^>]*>([\s\S]*?)<\/A>/gi;
+export interface ParsedImportBoard {
+  title: string;
+  lists: { title: string; color?: string; items: BookmarkItem[] }[];
+}
+
+interface FolderNode {
+  title: string;
+  items: BookmarkItem[];
+  children: FolderNode[];
+}
+
+/**
+ * Stack-based Netscape Bookmark HTML parser supporting:
+ * - Multi-board exports (depth 1 = Boards, depth 2 = Lists/Categories, depth 3+ = flattened)
+ * - Chrome / Firefox / Safari bookmark exports (PERSONAL_TOOLBAR_FOLDER + nested folders + top-level links)
+ */
+export function parseNetscapeHtmlBoards(html: string): ParsedImportBoard[] {
+  const root: FolderNode = { title: 'Root', items: [], children: [] };
+  const stack: FolderNode[] = [root];
+  let pendingFolder: FolderNode | null = null;
+
+  const tokenRegex =
+    /<DL[^>]*>|<\/DL>|<H3[^>]*>([\s\S]*?)<\/H3>|<A\b[^>]*\bHREF\s*=\s*"([^"]+)"[^>]*>([\s\S]*?)<\/A>/gi;
+
   let match: RegExpExecArray | null;
   while ((match = tokenRegex.exec(html)) !== null) {
-    if (match[1] !== undefined) {
-      if (current.items.length > 0) {
-        groups.push(current);
+    const token = match[0];
+    if (/^<DL/i.test(token)) {
+      if (pendingFolder) {
+        stack.push(pendingFolder);
+        pendingFolder = null;
       }
-      const folderTitle =
-        match[1]
-          .replace(/<[^>]+>/g, '')
-          .trim()
-          .slice(0, 80) || 'Imported';
-      current = { title: folderTitle, items: [] };
+    } else if (/^<\/DL/i.test(token)) {
+      pendingFolder = null;
+      if (stack.length > 1) {
+        stack.pop();
+      }
+    } else if (match[1] !== undefined) {
+      const title = decodeHtmlEntities(match[1]).slice(0, 60) || 'Imported';
+      const node: FolderNode = { title, items: [], children: [] };
+      stack[stack.length - 1].children.push(node);
+      pendingFolder = node;
     } else if (match[2] !== undefined) {
       const rawUrl = match[2].trim();
       if (!isSafeHttpUrl(rawUrl)) continue;
-      const rawTitle =
-        match[3]
-          .replace(/<[^>]+>/g, '')
-          .trim()
-          .slice(0, 120) || rawUrl;
-      current.items.push({
+      const title = decodeHtmlEntities(match[3]).slice(0, 120) || rawUrl;
+      stack[stack.length - 1].items.push({
         id: crypto.randomUUID(),
-        title: rawTitle,
+        title,
         url: rawUrl,
         icon: { type: 'auto', value: '' },
       });
     }
   }
-  if (current.items.length > 0) {
-    groups.push(current);
+
+  function collectLists(
+    node: FolderNode,
+    prefix: string,
+  ): { title: string; items: BookmarkItem[] }[] {
+    const out: { title: string; items: BookmarkItem[] }[] = [];
+    const label = prefix ? `${prefix} / ${node.title}` : node.title;
+    if (node.items.length > 0) {
+      out.push({ title: label.slice(0, 80), items: node.items });
+    }
+    for (const child of node.children) {
+      out.push(...collectLists(child, label));
+    }
+    return out;
   }
-  return groups;
+
+  const boards: ParsedImportBoard[] = [];
+
+  // Check if top-level children represent Boards (have child folders) vs flat Lists
+  const hasNestedBoards = root.children.some((c) => c.children.length > 0);
+
+  if (hasNestedBoards) {
+    for (const boardNode of root.children) {
+      const lists: { title: string; items: BookmarkItem[] }[] = [];
+      if (boardNode.items.length > 0) {
+        lists.push({ title: boardNode.title.slice(0, 80), items: boardNode.items });
+      }
+      for (const child of boardNode.children) {
+        lists.push(...collectLists(child, ''));
+      }
+      if (lists.length > 0) {
+        boards.push({ title: boardNode.title.slice(0, 60), lists });
+      }
+    }
+    if (root.items.length > 0) {
+      boards.push({
+        title: 'Imported',
+        lists: [{ title: 'Bookmarks', items: root.items }],
+      });
+    }
+  } else {
+    const lists: { title: string; items: BookmarkItem[] }[] = [];
+    if (root.items.length > 0) {
+      lists.push({ title: 'Imported', items: root.items });
+    }
+    for (const child of root.children) {
+      if (child.items.length > 0) {
+        lists.push({ title: child.title.slice(0, 80), items: child.items });
+      }
+    }
+    if (lists.length > 0) {
+      boards.push({ title: 'Imported', lists });
+    }
+  }
+
+  return boards;
+}
+
+/**
+ * Legacy flat-list helper kept for compatibility and simple HTML snippets.
+ */
+export function parseNetscapeHtml(html: string): { title: string; items: BookmarkItem[] }[] {
+  return parseNetscapeHtmlBoards(html).flatMap((b) => b.lists);
 }
 
 export function createToolsRouter(
@@ -203,7 +332,7 @@ export function createToolsRouter(
 
     res.setHeader('X-Content-Type-Options', 'nosniff');
     if (format === 'html') {
-      const html = buildNetscapeHtml(Object.values(result.workspace.lists));
+      const html = buildNetscapeHtmlFromWorkspace(result.workspace);
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
       res.setHeader('Content-Disposition', 'attachment; filename="sbm-bookmarks.html"');
       res.send(html);
@@ -215,7 +344,7 @@ export function createToolsRouter(
     res.send(`${JSON.stringify(result.workspace, null, 2)}\n`);
   });
 
-  // POST /api/import — import JSON backup or Netscape HTML bookmarks
+  // POST /api/import — import JSON backup or Netscape HTML (multi-board or Chrome)
   router.post('/import', async (req: AuthenticatedRequest, res: Response) => {
     const parsed = importBodySchema.safeParse(req.body);
     if (!parsed.success) {
@@ -224,15 +353,16 @@ export function createToolsRouter(
     }
 
     const userId = req.user!.id;
-    let importedGroups: { title: string; color?: string; items: BookmarkItem[] }[] = [];
+    let importedBoards: ParsedImportBoard[] = [];
 
     if (parsed.data.format === 'html') {
-      importedGroups = parseNetscapeHtml(parsed.data.content);
+      importedBoards = parseNetscapeHtmlBoards(parsed.data.content);
     } else {
       try {
         const json = JSON.parse(parsed.data.content) as {
           lists?: Record<string, Partial<BookmarkList>>;
         };
+        const lists: { title: string; color?: string; items: BookmarkItem[] }[] = [];
         if (json.lists && typeof json.lists === 'object') {
           for (const rawList of Object.values(json.lists)) {
             if (!rawList || typeof rawList.title !== 'string' || !Array.isArray(rawList.items)) {
@@ -247,7 +377,7 @@ export function createToolsRouter(
                 icon: { type: 'auto', value: '' },
               }));
             if (safeItems.length > 0) {
-              importedGroups.push({
+              lists.push({
                 title: rawList.title.slice(0, 80),
                 color: typeof rawList.color === 'string' ? rawList.color : '#3b82f6',
                 items: safeItems,
@@ -255,13 +385,16 @@ export function createToolsRouter(
             }
           }
         }
+        if (lists.length > 0) {
+          importedBoards = [{ title: 'Imported', lists }];
+        }
       } catch {
         res.status(400).json({ error: 'Invalid JSON backup format' });
         return;
       }
     }
 
-    if (importedGroups.length === 0) {
+    if (importedBoards.length === 0) {
       res.status(400).json({ error: 'No valid bookmarks found to import' });
       return;
     }
@@ -270,35 +403,84 @@ export function createToolsRouter(
       const current = await storage.readUserConfig(userId);
       if (!current) return null;
 
-      const boardIdx = current.boards.findIndex((b) => b.id === current.activeBoardId);
-      const targetBoardIdx = boardIdx === -1 ? 0 : boardIdx;
-      const board = current.boards[targetBoardIdx];
-      const nextColumns = board.columns.map((c) => [...c]);
-
+      const nextBoards: Board[] = [...current.boards];
+      let addedBoards = 0;
       let addedLists = 0;
       let addedBookmarks = 0;
+      let lastCreatedBoardId = current.activeBoardId;
 
-      for (const group of importedGroups.slice(0, 50)) {
-        const list: BookmarkList = {
-          id: crypto.randomUUID(),
-          title: group.title,
-          color: /^#[0-9a-fA-F]{6}$/.test(group.color ?? '') ? group.color! : '#3b82f6',
-          icon: { type: 'auto', value: '' },
-          collapsed: false,
-          items: group.items.slice(0, 500),
-        };
-        await storage.writeList(userId, list);
-        const colIdx = addedLists % nextColumns.length;
-        nextColumns[colIdx].push(list.id);
-        addedLists += 1;
-        addedBookmarks += list.items.length;
+      const createAsNewBoards =
+        importedBoards.length > 1 ||
+        (importedBoards.length === 1 && importedBoards[0].title !== 'Imported');
+
+      for (const boardGroup of importedBoards) {
+        if (createAsNewBoards && nextBoards.length < 30) {
+          const columns: string[][] = Array.from({ length: current.columnCount }, () => []);
+          let colCursor = 0;
+          for (const group of boardGroup.lists.slice(0, 100)) {
+            const list: BookmarkList = {
+              id: crypto.randomUUID(),
+              title: group.title,
+              color: /^#[0-9a-fA-F]{6}$/.test(group.color ?? '')
+                ? group.color!
+                : IMPORT_COLORS[addedLists % IMPORT_COLORS.length],
+              icon: { type: 'auto', value: '' },
+              collapsed: false,
+              items: group.items.slice(0, 500),
+            };
+            await storage.writeList(userId, list);
+            columns[colCursor % columns.length].push(list.id);
+            colCursor += 1;
+            addedLists += 1;
+            addedBookmarks += list.items.length;
+          }
+          const newBoard: Board = {
+            id: crypto.randomUUID(),
+            title: boardGroup.title.slice(0, 60),
+            columns,
+          };
+          nextBoards.push(newBoard);
+          lastCreatedBoardId = newBoard.id;
+          addedBoards += 1;
+        } else {
+          // Append into active board
+          const activeIdx = Math.max(
+            0,
+            nextBoards.findIndex((b) => b.id === current.activeBoardId),
+          );
+          const board = nextBoards[activeIdx];
+          const nextColumns = board.columns.map((c) => [...c]);
+          for (const group of boardGroup.lists.slice(0, 100)) {
+            const list: BookmarkList = {
+              id: crypto.randomUUID(),
+              title: group.title,
+              color: /^#[0-9a-fA-F]{6}$/.test(group.color ?? '')
+                ? group.color!
+                : IMPORT_COLORS[addedLists % IMPORT_COLORS.length],
+              icon: { type: 'auto', value: '' },
+              collapsed: false,
+              items: group.items.slice(0, 500),
+            };
+            await storage.writeList(userId, list);
+            nextColumns[addedLists % nextColumns.length].push(list.id);
+            addedLists += 1;
+            addedBookmarks += list.items.length;
+          }
+          nextBoards[activeIdx] = { ...board, columns: nextColumns };
+        }
       }
 
-      const nextBoards = [...current.boards];
-      nextBoards[targetBoardIdx] = { ...board, columns: nextColumns };
-      await storage.writeUserConfig(userId, { ...current, boards: nextBoards });
+      await storage.writeUserConfig(userId, {
+        ...current,
+        activeBoardId: lastCreatedBoardId,
+        boards: nextBoards,
+      });
 
-      return { importedLists: addedLists, importedBookmarks: addedBookmarks };
+      return {
+        importedBoards: addedBoards,
+        importedLists: addedLists,
+        importedBookmarks: addedBookmarks,
+      };
     });
 
     if (!summary) {

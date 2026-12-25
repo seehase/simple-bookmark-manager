@@ -5,7 +5,11 @@ import request from 'supertest';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../app.js';
 import { loadConfig } from '../config.js';
-import { buildNetscapeHtml, parseNetscapeHtml } from '../routes/toolsRoutes.js';
+import {
+  buildNetscapeHtml,
+  parseNetscapeHtml,
+  parseNetscapeHtmlBoards,
+} from '../routes/toolsRoutes.js';
 
 describe('Tools API (Favicon SSRF, Metadata, Import/Export)', () => {
   let tmpDir: string;
@@ -74,7 +78,57 @@ describe('Tools API (Favicon SSRF, Metadata, Import/Export)', () => {
       .set('X-CSRF-Token', csrf)
       .send({ format: 'html', content: sampleHtml });
     expect(htmlImport.status).toBe(201);
-    expect(htmlImport.body).toEqual({ importedLists: 1, importedBookmarks: 1 });
+    expect(htmlImport.body).toEqual({
+      importedBoards: 0,
+      importedLists: 1,
+      importedBookmarks: 1,
+    });
+
+    // Import multi-board HTML (2-level DL nesting) and Chrome bookmark export
+    const multiBoardHtml = `
+      <!DOCTYPE NETSCAPE-Bookmark-file-1>
+      <DL><p>
+        <DT><H3 ADD_DATE=1526742390>Work Board</H3>
+        <DL><p>
+          <DT><H3>Development</H3>
+          <DL><p>
+            <DT><A HREF="https://regex101.com/">Regex &amp; Test</A>
+            <DT><A HREF="http://192.168.0.10/">Local <span class="x">NAS</span></A>
+          </DL><p>
+          <DT><H3>Ops</H3>
+          <DL><p>
+            <DT><A HREF="https://grafana.example.com/">Grafana</A>
+          </DL><p>
+        </DL><p>
+        <DT><H3 PERSONAL_TOOLBAR_FOLDER="true">Bookmarks Bar</H3>
+        <DL><p>
+          <DT><A HREF="https://news.ycombinator.com/">HN</A>
+          <DT><H3>Reading</H3>
+          <DL><p>
+            <DT><A HREF="https://wikipedia.org/">Wikipedia</A>
+          </DL><p>
+        </DL><p>
+      </DL><p>
+    `;
+    const parsedBoards = parseNetscapeHtmlBoards(multiBoardHtml);
+    expect(parsedBoards).toHaveLength(2);
+    expect(parsedBoards[0].title).toBe('Work Board');
+    expect(parsedBoards[0].lists).toHaveLength(2);
+    expect(parsedBoards[0].lists[0].items[0].title).toBe('Regex & Test');
+    expect(parsedBoards[0].lists[0].items[1].title).toBe('Local NAS');
+    expect(parsedBoards[1].title).toBe('Bookmarks Bar');
+    expect(parsedBoards[1].lists).toHaveLength(2);
+
+    const multiImport = await agent
+      .post('/api/import')
+      .set('X-CSRF-Token', csrf)
+      .send({ format: 'html', content: multiBoardHtml });
+    expect(multiImport.status).toBe(201);
+    expect(multiImport.body).toEqual({
+      importedBoards: 2,
+      importedLists: 4,
+      importedBookmarks: 5,
+    });
 
     // Import JSON backup
     const jsonImport = await agent

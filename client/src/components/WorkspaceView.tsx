@@ -35,7 +35,7 @@ import {
 } from '../utils/dndHelpers';
 import { TopBar } from './TopBar';
 import { BookmarkListCard } from './BookmarkListCard';
-import { BoardModal, BookmarkModal, ListModal, SettingsModal } from './Modals';
+import { BoardModal, BookmarkModal, ListModal, SettingsModal, type SettingsTab } from './Modals';
 import { UndoToast } from './UndoToast';
 
 function DroppableColumn({
@@ -82,7 +82,7 @@ type ModalState =
   | { kind: 'edit-quicklink'; quickLink: QuickLink }
   | { kind: 'add-board' }
   | { kind: 'edit-board'; board: Board }
-  | { kind: 'settings' };
+  | { kind: 'settings'; initialTab: SettingsTab };
 
 interface UndoAction {
   message: string;
@@ -121,14 +121,31 @@ export function WorkspaceView({
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
 
+  const initialBoardAppliedRef = useRef(false);
+
   const loadWorkspace = useCallback(
     async (currentEtag?: string | null) => {
       try {
         const res = await workspaceApi.getWorkspace(currentEtag);
         if (!res.notModified && res.workspace) {
-          setWorkspace(res.workspace);
+          let nextWorkspace = res.workspace;
+          if (
+            !initialBoardAppliedRef.current &&
+            nextWorkspace.config.defaultBoardMode === 'first' &&
+            nextWorkspace.config.boards.length > 0
+          ) {
+            nextWorkspace = {
+              ...nextWorkspace,
+              config: {
+                ...nextWorkspace.config,
+                activeBoardId: nextWorkspace.config.boards[0].id,
+              },
+            };
+          }
+          initialBoardAppliedRef.current = true;
+          setWorkspace(nextWorkspace);
           setEtag(res.etag);
-          onThemeChange(res.workspace.config.theme);
+          onThemeChange(nextWorkspace.config.theme);
         }
         setError(null);
       } catch (err) {
@@ -298,8 +315,9 @@ export function WorkspaceView({
     const format = file.name.toLowerCase().endsWith('.html') ? 'html' : 'json';
     try {
       const res = await toolsApi.importBookmarks(format, content);
+      const boardSummary = res.importedBoards > 0 ? `${res.importedBoards} board(s), ` : '';
       setImportStatus(
-        `Imported ${res.importedBookmarks} bookmarks in ${res.importedLists} list(s).`,
+        `Imported ${res.importedBookmarks} bookmarks across ${boardSummary}${res.importedLists} list(s).`,
       );
       await loadWorkspace();
     } catch (err) {
@@ -578,7 +596,7 @@ export function WorkspaceView({
         }}
         onAddList={() => setModal({ kind: 'add-list', columnIndex: 0 })}
         onToggleTheme={() => void handleToggleTheme()}
-        onOpenSettings={() => setModal({ kind: 'settings' })}
+        onOpenSettings={(tab = 'appearance') => setModal({ kind: 'settings', initialTab: tab })}
         onLogout={onLogout}
       />
 
@@ -595,7 +613,7 @@ export function WorkspaceView({
                   const list = workspace.lists[listId];
                   if (!list) return null;
 
-                  const filteredItems = normalizedQuery
+                  const baseItems = normalizedQuery
                     ? list.items.filter(
                         (item) =>
                           item.title.toLowerCase().includes(normalizedQuery) ||
@@ -603,6 +621,13 @@ export function WorkspaceView({
                           list.title.toLowerCase().includes(normalizedQuery),
                       )
                     : list.items;
+
+                  const filteredItems =
+                    workspace.config.sortMode === 'alpha-asc'
+                      ? [...baseItems].sort((a, b) => a.title.localeCompare(b.title))
+                      : workspace.config.sortMode === 'alpha-desc'
+                        ? [...baseItems].sort((a, b) => b.title.localeCompare(a.title))
+                        : baseItems;
 
                   if (
                     normalizedQuery &&
@@ -618,8 +643,12 @@ export function WorkspaceView({
                       list={list}
                       items={filteredItems}
                       openInNewTab={workspace.config.openLinksInNewTab}
+                      showBorders={workspace.config.showListBorders}
+                      listTitleSize={workspace.config.listTitleSize}
+                      bookmarkTitleSize={workspace.config.bookmarkTitleSize}
                       highlightedItemId={highlightedItem?.id ?? null}
                       dndDisabled={Boolean(normalizedQuery)}
+                      itemDndDisabled={workspace.config.sortMode !== 'manual'}
                       onToggleCollapse={() => {
                         void workspaceApi
                           .updateList(list.id, { collapsed: !list.collapsed })
@@ -694,48 +723,56 @@ export function WorkspaceView({
         <SettingsModal
           config={workspace.config}
           backendVersion={backendVersion}
+          initialTab={modal.initialTab}
           onSave={(patch) => void handleUpdateConfig(patch)}
           onClose={() => {
             setImportStatus(null);
             setModal({ kind: 'none' });
           }}
-          extraSection={
-            <div className="space-y-3 pt-2 border-t border-slate-200 dark:border-slate-800">
+          importExportSection={
+            <div className="space-y-4">
               <div>
                 <p className="text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">
-                  Import / Export Bookmarks
+                  Import Bookmarks (Chrome, Firefox, Safari, Multi-Board HTML, or SBM JSON)
+                </p>
+                <label className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white px-3 py-1.5 text-xs font-semibold cursor-pointer">
+                  Choose HTML or JSON File
+                  <input
+                    type="file"
+                    accept=".json,.html,.htm,text/html,application/json"
+                    className="sr-only"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (file) void handleImportFile(file);
+                    }}
+                  />
+                </label>
+                {importStatus && (
+                  <p role="status" className="mt-2 text-xs text-blue-600 dark:text-blue-400">
+                    {importStatus}
+                  </p>
+                )}
+              </div>
+              <div className="pt-2 border-t border-slate-100 dark:border-slate-800">
+                <p className="text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">
+                  Export Bookmarks
                 </p>
                 <div className="flex flex-wrap gap-2">
                   <a
-                    href="/api/export?format=json"
-                    className="rounded-lg border border-slate-200 dark:border-slate-700 px-2.5 py-1 text-xs hover:bg-slate-100 dark:hover:bg-slate-800"
+                    href="/api/export?format=html"
+                    className="rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-1.5 text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800"
                   >
-                    Export JSON
+                    Export as HTML File
                   </a>
                   <a
-                    href="/api/export?format=html"
-                    className="rounded-lg border border-slate-200 dark:border-slate-700 px-2.5 py-1 text-xs hover:bg-slate-100 dark:hover:bg-slate-800"
+                    href="/api/export?format=json"
+                    className="rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-1.5 text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800"
                   >
-                    Export HTML
+                    Export JSON Backup
                   </a>
-                  <label className="rounded-lg border border-slate-200 dark:border-slate-700 px-2.5 py-1 text-xs hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer">
-                    Import (.json / .html)
-                    <input
-                      type="file"
-                      accept=".json,.html,text/html,application/json"
-                      className="sr-only"
-                      onChange={(e) => {
-                        const file = e.target.files?.[0];
-                        if (file) void handleImportFile(file);
-                      }}
-                    />
-                  </label>
                 </div>
-                {importStatus && (
-                  <p className="mt-1 text-xs text-blue-600 dark:text-blue-400">{importStatus}</p>
-                )}
               </div>
-              <div>
+              <div className="pt-2 border-t border-slate-100 dark:border-slate-800">
                 <p className="text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
                   One-Click Bookmarklet (copy as browser bookmark URL)
                 </p>
@@ -744,7 +781,7 @@ export function WorkspaceView({
                   readOnly
                   aria-label="Bookmarklet URL"
                   value={`javascript:void(window.open('${window.location.origin}/?addUrl='+encodeURIComponent(location.href)+'&addTitle='+encodeURIComponent(document.title),'_blank'))`}
-                  className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-1 text-[11px] font-mono text-slate-600 dark:text-slate-300"
+                  className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-1.5 text-[11px] font-mono text-slate-600 dark:text-slate-300"
                 />
               </div>
             </div>

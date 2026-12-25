@@ -333,6 +333,12 @@ export class UserStorageService {
       theme: 'system',
       columnCount: 4,
       openLinksInNewTab: true,
+      showListBorders: true,
+      listTitleSize: 'md',
+      bookmarkTitleSize: 'md',
+      showQuickLinks: true,
+      sortMode: 'manual',
+      defaultBoardMode: 'last',
       searchEngine: {
         name: 'DuckDuckGo',
         urlTemplate: 'https://duckduckgo.com/?q=%s',

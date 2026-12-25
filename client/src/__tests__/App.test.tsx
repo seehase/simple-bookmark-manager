@@ -49,6 +49,12 @@ describe('App & AuthView', () => {
               theme: 'light',
               columnCount: 4,
               openLinksInNewTab: true,
+              showListBorders: true,
+              listTitleSize: 'md',
+              bookmarkTitleSize: 'md',
+              showQuickLinks: true,
+              sortMode: 'manual',
+              defaultBoardMode: 'last',
               searchEngine: { name: 'DuckDuckGo', urlTemplate: 'https://duckduckgo.com/?q=%s' },
               quickLinks: [],
               activeBoardId: boardId,
@@ -76,7 +82,8 @@ describe('App & AuthView', () => {
       expect(screen.getByRole('button', { name: /New List/i })).toBeTruthy();
     });
 
-    fireEvent.click(screen.getByLabelText(/Sign out/i));
+    fireEvent.click(screen.getByLabelText(/User menu/i));
+    fireEvent.click(screen.getByRole('menuitem', { name: /Sign Out/i }));
     await waitFor(() => {
       expect(screen.getByLabelText(/Username/i)).toBeTruthy();
     });

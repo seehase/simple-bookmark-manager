@@ -3,8 +3,10 @@ import { X } from 'lucide-react';
 import {
   ALLOWED_LUCIDE_ICONS,
   isSafeHttpUrl,
+  type FontSizeOption,
   type IconConfig,
   type SearchEngine,
+  type SortMode,
   type UserConfig,
 } from '@sbm/shared';
 
@@ -393,109 +395,287 @@ export function BoardModal({
   );
 }
 
+export type SettingsTab = 'appearance' | 'preferences' | 'import-export';
+
+function FontSizeButtons({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: FontSizeOption;
+  onChange: (next: FontSizeOption) => void;
+}) {
+  const sizes: { key: FontSizeOption; cls: string; title: string }[] = [
+    { key: 'sm', cls: 'text-xs', title: 'Small' },
+    { key: 'md', cls: 'text-sm', title: 'Medium' },
+    { key: 'lg', cls: 'text-base', title: 'Large' },
+  ];
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <span className="text-xs text-slate-600 dark:text-slate-300">{label}</span>
+      <div className="flex items-center gap-1" role="group" aria-label={label}>
+        {sizes.map((s) => (
+          <button
+            key={s.key}
+            type="button"
+            title={s.title}
+            aria-label={`${label} ${s.title}`}
+            aria-pressed={value === s.key}
+            onClick={() => onChange(s.key)}
+            className={`w-8 h-8 rounded-lg border font-medium cursor-pointer transition-colors ${s.cls} ${
+              value === s.key
+                ? 'border-blue-500 bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300'
+                : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
+            }`}
+          >
+            Aa
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function SettingsModal({
   config,
   backendVersion,
+  initialTab = 'appearance',
   onSave,
   onClose,
-  extraSection,
+  importExportSection,
 }: {
   config: UserConfig;
   backendVersion: string;
+  initialTab?: SettingsTab;
   onSave: (patch: Partial<UserConfig>) => void;
   onClose: () => void;
-  extraSection?: ReactNode;
+  importExportSection?: ReactNode;
 }) {
+  const [tab, setTab] = useState<SettingsTab>(initialTab);
   const [theme, setTheme] = useState(config.theme);
   const [columnCount, setColumnCount] = useState(config.columnCount);
+  const [showListBorders, setShowListBorders] = useState(config.showListBorders);
+  const [listTitleSize, setListTitleSize] = useState<FontSizeOption>(config.listTitleSize);
+  const [bookmarkTitleSize, setBookmarkTitleSize] = useState<FontSizeOption>(
+    config.bookmarkTitleSize,
+  );
+  const [showQuickLinks, setShowQuickLinks] = useState(config.showQuickLinks);
+  const [sortMode, setSortMode] = useState<SortMode>(config.sortMode);
   const [openLinksInNewTab, setOpenLinksInNewTab] = useState(config.openLinksInNewTab);
+  const [defaultBoardMode, setDefaultBoardMode] = useState<UserConfig['defaultBoardMode']>(
+    config.defaultBoardMode,
+  );
   const [searchEngine, setSearchEngine] = useState<SearchEngine>(config.searchEngine);
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    onSave({ theme, columnCount, openLinksInNewTab, searchEngine });
+    onSave({
+      theme,
+      columnCount,
+      showListBorders,
+      listTitleSize,
+      bookmarkTitleSize,
+      showQuickLinks,
+      sortMode,
+      openLinksInNewTab,
+      defaultBoardMode,
+      searchEngine,
+    });
     onClose();
   }
 
   return (
     <ModalShell title="Settings" onClose={onClose}>
+      <div className="flex rounded-lg bg-slate-100 dark:bg-slate-800 p-1 mb-4" role="tablist">
+        {(
+          [
+            { id: 'appearance', label: 'Appearance' },
+            { id: 'preferences', label: 'Preferences' },
+            { id: 'import-export', label: 'Import / Export' },
+          ] as const
+        ).map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            role="tab"
+            aria-selected={tab === t.id}
+            onClick={() => setTab(t.id)}
+            className={`flex-1 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer ${
+              tab === t.id
+                ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-2xs'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
       <form onSubmit={handleSubmit} className="space-y-4">
-        <div className="grid grid-cols-2 gap-3">
-          <div>
-            <label
-              htmlFor="set-theme"
-              className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1"
-            >
-              Theme
+        {tab === 'appearance' && (
+          <div className="space-y-3.5">
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label
+                  htmlFor="set-theme"
+                  className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1"
+                >
+                  Theme
+                </label>
+                <select
+                  id="set-theme"
+                  value={theme}
+                  onChange={(e) => setTheme(e.target.value as UserConfig['theme'])}
+                  className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-1.5 text-sm"
+                >
+                  <option value="system">System</option>
+                  <option value="light">Light</option>
+                  <option value="dark">Dark</option>
+                </select>
+              </div>
+              <div>
+                <label
+                  htmlFor="set-cols"
+                  className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1"
+                >
+                  Desktop Columns
+                </label>
+                <select
+                  id="set-cols"
+                  value={columnCount}
+                  onChange={(e) => setColumnCount(Number(e.target.value))}
+                  className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-1.5 text-sm"
+                >
+                  {[1, 2, 3, 4, 5, 6].map((n) => (
+                    <option key={n} value={n}>
+                      {n} {n === 1 ? 'Column' : 'Columns'}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <label className="flex items-center justify-between text-xs text-slate-600 dark:text-slate-300 cursor-pointer">
+              <span>List borders</span>
+              <input
+                type="checkbox"
+                checked={showListBorders}
+                onChange={(e) => setShowListBorders(e.target.checked)}
+                className="rounded border-slate-300"
+              />
             </label>
-            <select
-              id="set-theme"
-              value={theme}
-              onChange={(e) => setTheme(e.target.value as UserConfig['theme'])}
-              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-1.5 text-sm"
-            >
-              <option value="system">System</option>
-              <option value="light">Light</option>
-              <option value="dark">Dark</option>
-            </select>
-          </div>
-          <div>
-            <label
-              htmlFor="set-cols"
-              className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1"
-            >
-              Desktop Columns
+
+            <FontSizeButtons
+              label="List title font size"
+              value={listTitleSize}
+              onChange={setListTitleSize}
+            />
+
+            <FontSizeButtons
+              label="Bookmark title font size"
+              value={bookmarkTitleSize}
+              onChange={setBookmarkTitleSize}
+            />
+
+            <label className="flex items-center justify-between text-xs text-slate-600 dark:text-slate-300 cursor-pointer">
+              <span>Show quick links on top of all boards</span>
+              <input
+                type="checkbox"
+                checked={showQuickLinks}
+                onChange={(e) => setShowQuickLinks(e.target.checked)}
+                className="rounded border-slate-300"
+              />
             </label>
-            <select
-              id="set-cols"
-              value={columnCount}
-              onChange={(e) => setColumnCount(Number(e.target.value))}
-              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-1.5 text-sm"
-            >
-              {[1, 2, 3, 4, 5, 6].map((n) => (
-                <option key={n} value={n}>
-                  {n} {n === 1 ? 'Column' : 'Columns'}
-                </option>
-              ))}
-            </select>
           </div>
-        </div>
+        )}
 
-        <div>
-          <label
-            htmlFor="set-search"
-            className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1"
-          >
-            Web Search Engine
-          </label>
-          <select
-            id="set-search"
-            value={searchEngine.name}
-            onChange={(e) => {
-              const preset = SEARCH_PRESETS.find((p) => p.name === e.target.value);
-              if (preset) setSearchEngine(preset);
-            }}
-            className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-1.5 text-sm"
-          >
-            {SEARCH_PRESETS.map((p) => (
-              <option key={p.name} value={p.name}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-        </div>
+        {tab === 'preferences' && (
+          <div className="space-y-3.5">
+            <div>
+              <label
+                htmlFor="set-sort"
+                className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1"
+              >
+                Sort all links &amp; quick links
+              </label>
+              <select
+                id="set-sort"
+                value={sortMode}
+                onChange={(e) => setSortMode(e.target.value as SortMode)}
+                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-1.5 text-sm"
+              >
+                <option value="manual">Manual (Drag &amp; Drop)</option>
+                <option value="alpha-asc">Alphabetical (A–Z)</option>
+                <option value="alpha-desc">Alphabetical (Z–A)</option>
+              </select>
+            </div>
 
-        <label className="flex items-center gap-2 text-sm cursor-pointer">
-          <input
-            type="checkbox"
-            checked={openLinksInNewTab}
-            onChange={(e) => setOpenLinksInNewTab(e.target.checked)}
-            className="rounded border-slate-300"
-          />
-          Open bookmarks in a new tab
-        </label>
+            <div>
+              <label
+                htmlFor="set-open-in"
+                className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1"
+              >
+                Open links in
+              </label>
+              <select
+                id="set-open-in"
+                value={openLinksInNewTab ? 'new' : 'current'}
+                onChange={(e) => setOpenLinksInNewTab(e.target.value === 'new')}
+                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-1.5 text-sm"
+              >
+                <option value="new">New Tab</option>
+                <option value="current">Current Tab</option>
+              </select>
+            </div>
 
-        {extraSection}
+            <div>
+              <label
+                htmlFor="set-default-board"
+                className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1"
+              >
+                Default startup board
+              </label>
+              <select
+                id="set-default-board"
+                value={defaultBoardMode}
+                onChange={(e) =>
+                  setDefaultBoardMode(e.target.value as UserConfig['defaultBoardMode'])
+                }
+                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-1.5 text-sm"
+              >
+                <option value="last">Last board visited</option>
+                <option value="first">First board</option>
+              </select>
+            </div>
+
+            <div>
+              <label
+                htmlFor="set-search"
+                className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1"
+              >
+                Web Search Engine
+              </label>
+              <select
+                id="set-search"
+                value={searchEngine.name}
+                onChange={(e) => {
+                  const preset = SEARCH_PRESETS.find((p) => p.name === e.target.value);
+                  if (preset) setSearchEngine(preset);
+                }}
+                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-1.5 text-sm"
+              >
+                {SEARCH_PRESETS.map((p) => (
+                  <option key={p.name} value={p.name}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+        )}
+
+        {tab === 'import-export' && importExportSection}
 
         <div className="pt-2 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between">
           <span className="text-xs text-slate-400">
@@ -507,14 +687,16 @@ export function SettingsModal({
               onClick={onClose}
               className="rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-1.5 text-sm cursor-pointer"
             >
-              Cancel
+              {tab === 'import-export' ? 'Close' : 'Cancel'}
             </button>
-            <button
-              type="submit"
-              className="rounded-lg bg-blue-600 hover:bg-blue-700 text-white px-4 py-1.5 text-sm font-medium cursor-pointer"
-            >
-              Save
-            </button>
+            {tab !== 'import-export' && (
+              <button
+                type="submit"
+                className="rounded-lg bg-blue-600 hover:bg-blue-700 text-white px-4 py-1.5 text-sm font-medium cursor-pointer"
+              >
+                Save
+              </button>
+            )}
           </div>
         </div>
       </form>

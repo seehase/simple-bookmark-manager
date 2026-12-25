@@ -22,6 +22,12 @@ function makeWorkspace(): WorkspacePayload {
       theme: 'light',
       columnCount: 4,
       openLinksInNewTab: true,
+      showListBorders: true,
+      listTitleSize: 'md',
+      bookmarkTitleSize: 'md',
+      showQuickLinks: true,
+      sortMode: 'manual',
+      defaultBoardMode: 'last',
       searchEngine: { name: 'DuckDuckGo', urlTemplate: 'https://duckduckgo.com/?q=%s' },
       quickLinks: [
         {
@@ -282,13 +288,29 @@ describe('WorkspaceView', () => {
     fireEvent.click(screen.getByLabelText(/Delete board Work Ops/i));
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Work Ops' })).toBeNull());
 
-    // Open Settings, change values, save
-    fireEvent.click(screen.getByLabelText(/Settings/i));
+    // Open Settings via User Menu, change Appearance & Preferences values, save
+    fireEvent.click(screen.getByLabelText(/User menu/i));
+    fireEvent.click(screen.getByRole('menuitem', { name: /^Appearance$/i }));
     fireEvent.change(screen.getByLabelText(/^Theme$/i), { target: { value: 'dark' } });
     fireEvent.change(screen.getByLabelText(/Desktop Columns/i), { target: { value: '3' } });
+    fireEvent.click(screen.getByLabelText(/List title font size Large/i));
+    fireEvent.click(screen.getByLabelText(/Bookmark title font size Small/i));
+
+    fireEvent.click(screen.getByRole('tab', { name: /^Preferences$/i }));
+    fireEvent.change(screen.getByLabelText(/Sort all links/i), { target: { value: 'alpha-asc' } });
+    fireEvent.change(screen.getByLabelText(/Open links in/i), { target: { value: 'current' } });
+    fireEvent.change(screen.getByLabelText(/Default startup board/i), {
+      target: { value: 'first' },
+    });
     fireEvent.change(screen.getByLabelText(/Web Search Engine/i), { target: { value: 'Google' } });
     fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
     await waitFor(() => expect(onThemeChange).toHaveBeenCalledWith('dark'));
+
+    // Open Import / Export directly from User Menu
+    fireEvent.click(screen.getByLabelText(/User menu/i));
+    fireEvent.click(screen.getByRole('menuitem', { name: /Import \/ Export/i }));
+    expect(screen.getByText(/Export as HTML File/i)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /^Close$/i }));
 
     // Visibility change triggers 304 check
     Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
