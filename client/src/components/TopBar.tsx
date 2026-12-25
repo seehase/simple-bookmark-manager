@@ -20,6 +20,7 @@ import {
   Palette,
   Pencil,
   Plus,
+  RefreshCw,
   Search,
   Settings,
   SlidersHorizontal,
@@ -52,20 +53,24 @@ interface TopBarProps {
   onAddList: () => void;
   onToggleTheme: () => void;
   onOpenSettings: (tab?: SettingsTab) => void;
+  onRefreshIconCache: () => void;
   onOpenAbout: () => void;
   onLogout: () => void;
+  faviconVersion?: number;
 }
 
 function SortableQuickLinkPill({
   ql,
   linkTarget,
   dndDisabled,
+  faviconVersion,
   onEdit,
   onDelete,
 }: {
   ql: QuickLink;
   linkTarget: '_blank' | '_self';
   dndDisabled: boolean;
+  faviconVersion: number;
   onEdit: (ql: QuickLink) => void;
   onDelete: (ql: QuickLink) => void;
 }) {
@@ -96,7 +101,13 @@ function SortableQuickLinkPill({
         rel="noopener noreferrer"
         className="inline-flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-200 hover:text-blue-600 dark:hover:text-blue-400"
       >
-        <ItemIcon icon={ql.icon} title={ql.title} url={ql.url} size={14} />
+        <ItemIcon
+          icon={ql.icon}
+          title={ql.title}
+          url={ql.url}
+          size={14}
+          cacheVersion={faviconVersion}
+        />
         <span className="max-w-[120px] truncate">{ql.title}</span>
       </a>
       <span className="hidden group-hover:inline-flex items-center gap-0.5 ml-0.5">
@@ -142,8 +153,10 @@ export function TopBar({
   onAddList,
   onToggleTheme,
   onOpenSettings,
+  onRefreshIconCache,
   onOpenAbout,
   onLogout,
+  faviconVersion = 0,
 }: TopBarProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
@@ -396,6 +409,18 @@ export function TopBar({
                   role="menuitem"
                   onClick={() => {
                     setMenuOpen(false);
+                    onRefreshIconCache();
+                  }}
+                  className="w-full flex items-center gap-2 px-3 py-2 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                >
+                  <RefreshCw className="w-3.5 h-3.5 text-slate-400" />
+                  Refresh Icon Cache
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setMenuOpen(false);
                     onOpenAbout();
                   }}
                   className="w-full flex items-center gap-2 px-3 py-2 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
@@ -444,6 +469,7 @@ export function TopBar({
                     ql={ql}
                     linkTarget={linkTarget}
                     dndDisabled={config.sortMode !== 'manual'}
+                    faviconVersion={faviconVersion}
                     onEdit={onEditQuickLink}
                     onDelete={onDeleteQuickLink}
                   />

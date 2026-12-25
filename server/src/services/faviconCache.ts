@@ -37,8 +37,37 @@ interface DiskFaviconMeta {
 }
 
 const DEFAULT_HIT_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
-const DEFAULT_MISS_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
+const DEFAULT_MISS_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days (or until manual refresh)
 const MAX_MEMORY_ENTRIES = 1000;
+
+const MONOGRAM_PALETTE = [
+  '#2563eb',
+  '#059669',
+  '#7c3aed',
+  '#d97706',
+  '#dc2626',
+  '#0891b2',
+  '#db2777',
+  '#475569',
+];
+
+/**
+ * Generates a deterministic, safe SVG monogram icon for hosts without a favicon.
+ * Strictly allows only a single uppercase ASCII alphanumeric or '?' character.
+ */
+export function buildMonogramSvg(domain: string, rawLabel?: string): { svg: Buffer; etag: string } {
+  const candidate = (rawLabel?.trim() || domain.replace(/^www\./i, '').trim())[0] ?? '?';
+  const char = /[a-zA-Z0-9]/.test(candidate) ? candidate.toUpperCase() : '?';
+  let hash = 0;
+  for (let i = 0; i < domain.length; i += 1) {
+    hash = (hash * 31 + domain.charCodeAt(i)) >>> 0;
+  }
+  const bg = MONOGRAM_PALETTE[hash % MONOGRAM_PALETTE.length];
+  const svgStr = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32"><rect width="32" height="32" rx="6" fill="${bg}"/><text x="16" y="21" text-anchor="middle" font-family="system-ui,-apple-system,sans-serif" font-size="16" font-weight="700" fill="#ffffff">${char}</text></svg>`;
+  const svg = Buffer.from(svgStr, 'utf-8');
+  const etag = `"mono-${crypto.createHash('sha256').update(svg).digest('hex').slice(0, 16)}"`;
+  return { svg, etag };
+}
 
 /**
  * Global, host-keyed favicon cache shared across all users:
@@ -53,6 +82,7 @@ export class FaviconCacheService {
   private readonly missTtlMs: number;
   private readonly fetchBytes: FaviconFetchFn;
   private readonly checkHostname: HostnameCheckFn;
+  private cacheVersion = Date.now();
 
   constructor(
     private readonly storage: UserStorageService,
@@ -183,6 +213,40 @@ export class FaviconCacheService {
     }
 
     return null;
+  }
+
+  getCacheVersion(): number {
+    return this.cacheVersion;
+  }
+
+  /**
+   * Clears both in-memory and persistent global disk favicon caches on demand.
+   */
+  async clearCache(): Promise<{ cleared: number; cacheVersion: number }> {
+    const memCount = this.memoryCache.size;
+    this.memoryCache.clear();
+    this.inFlight.clear();
+
+    const dir = this.storage.resolveInsideRoot('cache', 'favicons');
+    let diskRemoved = 0;
+    try {
+      const files = await fs.readdir(dir);
+      await Promise.all(
+        files.map(async (file) => {
+          const target = this.storage.resolveInsideRoot('cache', 'favicons', path.basename(file));
+          await fs.unlink(target).catch(() => {});
+          diskRemoved += 1;
+        }),
+      );
+    } catch {
+      // Directory may not exist yet
+    }
+
+    this.cacheVersion = Date.now();
+    return {
+      cleared: Math.max(memCount, Math.ceil(diskRemoved / 2)),
+      cacheVersion: this.cacheVersion,
+    };
   }
 
   async getFavicon(rawDomain: string): Promise<CachedFaviconResult> {

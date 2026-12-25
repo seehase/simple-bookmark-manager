@@ -30,6 +30,7 @@ interface BookmarkListCardProps {
   isDropTarget?: boolean;
   dndDisabled?: boolean;
   itemDndDisabled?: boolean;
+  faviconVersion?: number;
   onToggleCollapse: () => void;
   onEditList: () => void;
   onDeleteList: () => void;
@@ -45,6 +46,7 @@ function SortableBookmarkRow({
   fontSizeClass,
   isHighlighted,
   dndDisabled,
+  faviconVersion,
   onEditItem,
   onDeleteItem,
 }: {
@@ -54,6 +56,7 @@ function SortableBookmarkRow({
   fontSizeClass: string;
   isHighlighted: boolean;
   dndDisabled: boolean;
+  faviconVersion: number;
   onEditItem: (item: BookmarkItem) => void;
   onDeleteItem: (item: BookmarkItem) => void;
 }) {
@@ -96,7 +99,13 @@ function SortableBookmarkRow({
         title={item.url}
         className="flex items-center gap-2 min-w-0 flex-1 text-slate-700 dark:text-slate-200 hover:text-blue-600 dark:hover:text-blue-400"
       >
-        <ItemIcon icon={item.icon} title={item.title} url={item.url} size={16} />
+        <ItemIcon
+          icon={item.icon}
+          title={item.title}
+          url={item.url}
+          size={16}
+          cacheVersion={faviconVersion}
+        />
         <span className="truncate">{item.title}</span>
       </a>
       <span className="hidden group-hover/item:inline-flex items-center gap-0.5 shrink-0">
@@ -132,6 +141,7 @@ export function BookmarkListCard({
   isDropTarget = false,
   dndDisabled = false,
   itemDndDisabled = false,
+  faviconVersion = 0,
   onToggleCollapse,
   onEditList,
   onDeleteList,
@@ -274,6 +284,7 @@ export function BookmarkListCard({
                   fontSizeClass={bookmarkTitleClass}
                   isHighlighted={highlightedItemId === item.id}
                   dndDisabled={dndDisabled || itemDndDisabled}
+                  faviconVersion={faviconVersion}
                   onEditItem={onEditItem}
                   onDeleteItem={onDeleteItem}
                 />

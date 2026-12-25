@@ -13,7 +13,7 @@ import type { AuthService } from '../auth/authService.js';
 import { createRequireAuth, type AuthenticatedRequest } from '../auth/middleware.js';
 import type { UserStorageService } from '../storage/userStorage.js';
 import { SsrfError, extractHtmlTitle, safeFetchBytes } from '../security/safeFetch.js';
-import { FaviconCacheService } from '../services/faviconCache.js';
+import { FaviconCacheService, buildMonogramSvg } from '../services/faviconCache.js';
 
 const DOMAIN_REGEX = /^[a-zA-Z0-9.-]{1,253}$/;
 
@@ -237,8 +237,16 @@ export function createToolsRouter(
       const result = await faviconCache.getFavicon(domain);
       res.setHeader('X-Content-Type-Options', 'nosniff');
       if (result.status === 'miss') {
-        res.setHeader('Cache-Control', 'public, max-age=3600');
-        res.status(404).end();
+        const label = String(req.query.label ?? '').slice(0, 4);
+        const { svg, etag } = buildMonogramSvg(domain, label);
+        res.setHeader('ETag', etag);
+        res.setHeader('Cache-Control', 'public, max-age=604800');
+        if (req.get('If-None-Match') === etag) {
+          res.status(304).end();
+          return;
+        }
+        res.setHeader('Content-Type', 'image/svg+xml; charset=utf-8');
+        res.send(svg);
         return;
       }
 
@@ -261,6 +269,12 @@ export function createToolsRouter(
   });
 
   router.use(requireAuth);
+
+  // POST /api/favicon/refresh — clears global favicon cache on demand
+  router.post('/favicon/refresh', async (_req: AuthenticatedRequest, res: Response) => {
+    const result = await faviconCache.clearCache();
+    res.json(result);
+  });
 
   // GET /api/metadata?url=https://example.com
   router.get('/metadata', async (req: AuthenticatedRequest, res: Response) => {

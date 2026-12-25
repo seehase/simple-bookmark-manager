@@ -41,7 +41,7 @@ describe('Tools API (Favicon SSRF, Metadata, Import/Export)', () => {
   }
 
   it('blocks SSRF attempts on /api/favicon and /api/metadata', async () => {
-    const { agent } = await setupAuthed();
+    const { agent, csrf } = await setupAuthed();
 
     expect((await agent.get('/api/favicon?domain=127.0.0.1')).status).toBe(400);
     expect((await agent.get('/api/favicon?domain=169.254.169.254')).status).toBe(400);
@@ -53,6 +53,11 @@ describe('Tools API (Favicon SSRF, Metadata, Import/Export)', () => {
       400,
     );
     expect((await agent.get('/api/metadata?url=http://169.254.169.254/latest')).status).toBe(400);
+
+    // Refresh global favicon cache endpoint
+    const refreshRes = await agent.post('/api/favicon/refresh').set('X-CSRF-Token', csrf);
+    expect(refreshRes.status).toBe(200);
+    expect(typeof refreshRes.body.cacheVersion).toBe('number');
   });
 
   it('exports JSON and Netscape HTML and imports both while stripping unsafe URLs', async () => {

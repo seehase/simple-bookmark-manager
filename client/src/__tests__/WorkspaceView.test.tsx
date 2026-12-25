@@ -54,6 +54,12 @@ function makeWorkspace(): WorkspacePayload {
             url: 'https://developer.mozilla.org',
             icon: { type: 'auto', value: '' },
           },
+          {
+            id: '00000000-0000-4000-8000-000000000042',
+            title: 'NAS',
+            url: 'http://192.168.0.10',
+            icon: { type: 'auto', value: '' },
+          },
         ],
       },
       [list2Id]: {
@@ -134,6 +140,9 @@ function mockWorkspaceFetch(ws: WorkspacePayload) {
     }
     if (url.startsWith('/api/auth/invites/') && method === 'DELETE') {
       return new Response(JSON.stringify({ ok: true }), { status: 200 });
+    }
+    if (url === '/api/favicon/refresh' && method === 'POST') {
+      return new Response(JSON.stringify({ cleared: 2, cacheVersion: 12345 }), { status: 200 });
     }
     if (url === '/api/config' && method === 'PATCH') {
       const patch = JSON.parse(String(init?.body));
@@ -377,6 +386,10 @@ describe('WorkspaceView', () => {
     expect(screen.getByText(/GitHub Repository/i)).toBeTruthy();
     expect(screen.getByText(/Disclaimer/i, { selector: 'p' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /^Close$/i }));
+
+    // Trigger Refresh Icon Cache from User Menu
+    fireEvent.click(screen.getByLabelText(/User menu/i));
+    fireEvent.click(screen.getByRole('menuitem', { name: /Refresh Icon Cache/i }));
 
     // Visibility change triggers 304 check
     Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });

@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { UserStorageService } from '../storage/userStorage.js';
-import { FaviconCacheService } from '../services/faviconCache.js';
+import { FaviconCacheService, buildMonogramSvg } from '../services/faviconCache.js';
 import { extractFaviconUrl } from '../security/safeFetch.js';
 
 const SAMPLE_PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
@@ -96,5 +96,20 @@ describe('FaviconCacheService (Global Host-Keyed Cache)', () => {
     const miss2 = await cacheRestarted.getFavicon('noicon.example');
     expect(miss2.status).toBe('miss');
     expect(fetchBytes.mock.calls.length).toBe(callsAfterMiss1);
+
+    // Monogram SVG helper produces safe single-char SVG
+    const { svg, etag } = buildMonogramSvg('noicon.example', '<script>x');
+    expect(svg.toString('utf-8')).toContain('>?</text>');
+    expect(etag).toMatch(/^"mono-/);
+
+    const { svg: svgA } = buildMonogramSvg('noicon.example', 'Alpha');
+    expect(svgA.toString('utf-8')).toContain('>A</text>');
+
+    // clearCache wipes memory and disk cache so subsequent lookups refetch
+    const cleared = await cacheRestarted.clearCache();
+    expect(cleared.cleared).toBeGreaterThanOrEqual(1);
+    expect(cleared.cacheVersion).toBeGreaterThan(0);
+    await cacheRestarted.getFavicon('noicon.example');
+    expect(fetchBytes.mock.calls.length).toBeGreaterThan(callsAfterMiss1);
   });
 });

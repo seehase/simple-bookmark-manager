@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Bookmark,
   BookOpen,
@@ -73,6 +73,20 @@ interface ItemIconProps {
   url?: string;
   size?: number;
   color?: string;
+  cacheVersion?: number;
+}
+
+const IPV4_REGEX = /^\d{1,3}(\.\d{1,3}){3}$/;
+
+function isLocalOrPrivateHost(hostname: string): boolean {
+  const lower = hostname.toLowerCase();
+  return (
+    lower === 'localhost' ||
+    lower.endsWith('.localhost') ||
+    lower.endsWith('.local') ||
+    IPV4_REGEX.test(lower) ||
+    lower.includes(':')
+  );
 }
 
 function getDomain(url?: string): string | null {
@@ -84,8 +98,12 @@ function getDomain(url?: string): string | null {
   }
 }
 
-export function ItemIcon({ icon, title, url, size = 16, color }: ItemIconProps) {
+export function ItemIcon({ icon, title, url, size = 16, color, cacheVersion = 0 }: ItemIconProps) {
   const [imgFailed, setImgFailed] = useState(false);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [cacheVersion, url]);
 
   if (icon?.type === 'emoji' && icon.value) {
     return (
@@ -111,10 +129,12 @@ export function ItemIcon({ icon, title, url, size = 16, color }: ItemIconProps) 
   }
 
   const domain = getDomain(url);
-  if (domain && !imgFailed) {
+  const labelChar = (title.trim()[0] ?? domain?.[0] ?? '?').toUpperCase();
+  if (domain && !isLocalOrPrivateHost(domain) && !imgFailed) {
+    const versionParam = cacheVersion > 0 ? `&v=${cacheVersion}` : '';
     return (
       <img
-        src={`/api/favicon?domain=${encodeURIComponent(domain)}`}
+        src={`/api/favicon?domain=${encodeURIComponent(domain)}&label=${encodeURIComponent(labelChar)}${versionParam}`}
         alt=""
         width={size}
         height={size}
@@ -126,14 +146,13 @@ export function ItemIcon({ icon, title, url, size = 16, color }: ItemIconProps) 
     );
   }
 
-  const letter = (title.trim()[0] ?? '?').toUpperCase();
   return (
     <span
       aria-hidden="true"
       className="inline-flex items-center justify-center shrink-0 rounded-xs bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 font-semibold"
       style={{ width: size, height: size, fontSize: Math.max(10, size - 6) }}
     >
-      {letter}
+      {labelChar}
     </span>
   );
 }

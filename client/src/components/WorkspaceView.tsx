@@ -138,6 +138,7 @@ export function WorkspaceView({
   const [modal, setModal] = useState<ModalState>({ kind: 'none' });
   const [activeDragId, setActiveDragId] = useState<string | null>(null);
   const [overDragId, setOverDragId] = useState<string | null>(null);
+  const [faviconVersion, setFaviconVersion] = useState(0);
   const [undoAction, setUndoAction] = useState<UndoAction | null>(null);
   const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
@@ -310,6 +311,15 @@ export function WorkspaceView({
     const { config } = await workspaceApi.updateConfig(patch);
     setWorkspace((prev) => (prev ? { ...prev, config } : prev));
     onThemeChange(config.theme);
+  }
+
+  async function handleRefreshIconCache() {
+    try {
+      const res = await toolsApi.refreshFaviconCache();
+      setFaviconVersion(res.cacheVersion);
+    } catch {
+      setFaviconVersion(Date.now());
+    }
   }
 
   async function handleToggleTheme() {
@@ -649,8 +659,10 @@ export function WorkspaceView({
         onAddList={() => setModal({ kind: 'add-list', columnIndex: 0 })}
         onToggleTheme={() => void handleToggleTheme()}
         onOpenSettings={(tab = 'appearance') => setModal({ kind: 'settings', initialTab: tab })}
+        onRefreshIconCache={() => void handleRefreshIconCache()}
         onOpenAbout={() => setModal({ kind: 'about' })}
         onLogout={onLogout}
+        faviconVersion={faviconVersion}
       />
 
       <main className="flex-1 max-w-[1600px] w-full mx-auto px-4 py-5">
@@ -715,6 +727,7 @@ export function WorkspaceView({
                       isDropTarget={isListDropTarget}
                       dndDisabled={Boolean(normalizedQuery)}
                       itemDndDisabled={workspace.config.sortMode !== 'manual'}
+                      faviconVersion={faviconVersion}
                       onToggleCollapse={() => {
                         void workspaceApi
                           .updateList(list.id, { collapsed: !list.collapsed })

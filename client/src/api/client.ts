@@ -272,4 +272,9 @@ export const toolsApi = {
       },
     );
   },
+  refreshFaviconCache(): Promise<{ cleared: number; cacheVersion: number }> {
+    return apiFetch<{ cleared: number; cacheVersion: number }>('/api/favicon/refresh', {
+      method: 'POST',
+    });
+  },
 };
