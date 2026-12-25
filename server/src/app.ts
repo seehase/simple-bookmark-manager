@@ -86,12 +86,22 @@ export async function createApp(config: AppConfig): Promise<CreateAppResult> {
   app.use(cookieParser());
   app.use(express.json({ limit: '1mb' }));
 
-  // Global API rate limit
+  // Dedicated generous rate limit for global cached favicons (boards can have 100s of links)
+  const faviconLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: config.nodeEnv === 'test' ? 10000 : 3000,
+    standardHeaders: true,
+    legacyHeaders: false,
+  });
+  app.use('/api/favicon', faviconLimiter);
+
+  // Global API rate limit (excludes /api/favicon which has its own limiter)
   const apiLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
     max: config.nodeEnv === 'test' ? 10000 : 600,
     standardHeaders: true,
     legacyHeaders: false,
+    skip: (req) => req.path === '/favicon',
     message: { error: 'Too many requests, please try again later' },
   });
   app.use('/api', apiLimiter);
@@ -117,9 +127,9 @@ export async function createApp(config: AppConfig): Promise<CreateAppResult> {
   // Auth routes
   app.use('/api/auth', createAuthRouter(authService, config));
 
-  // Workspace, boards, lists & tools routes (authenticated)
-  app.use('/api', createWorkspaceRouter(storage, authService, config));
+  // Tools (includes global /api/favicon cache) & Workspace routes
   app.use('/api', createToolsRouter(storage, authService, config));
+  app.use('/api', createWorkspaceRouter(storage, authService, config));
 
   // Unknown API route handler
   app.use('/api', (_req: Request, res: Response) => {

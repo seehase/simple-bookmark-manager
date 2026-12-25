@@ -88,6 +88,10 @@ export function detectImageContentType(buf: Buffer): string | null {
   if (buf[0] === 0x47 && buf[1] === 0x49 && buf[2] === 0x46 && buf[3] === 0x38) {
     return 'image/gif';
   }
+  // JPEG: FF D8 FF
+  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) {
+    return 'image/jpeg';
+  }
   // WEBP: RIFF....WEBP
   if (
     buf.length >= 12 &&
@@ -111,6 +115,32 @@ export function extractHtmlTitle(html: string): string | null {
     .replace(/&#39;/g, "'")
     .trim();
   return decoded ? decoded.slice(0, 120) : null;
+}
+
+/**
+ * Extracts the first safe http(s) favicon URL from HTML <link rel="...icon..."> tags.
+ */
+export function extractFaviconUrl(html: string, baseUrl: string): string | null {
+  const linkRegex = /<link\b[^>]*>/gi;
+  let match: RegExpExecArray | null;
+  while ((match = linkRegex.exec(html)) !== null) {
+    const tag = match[0];
+    const relMatch = /\brel\s*=\s*["']([^"']+)["']/i.exec(tag);
+    if (!relMatch) continue;
+    const rel = relMatch[1].toLowerCase();
+    if (!rel.includes('icon')) continue;
+    const hrefMatch = /\bhref\s*=\s*["']([^"']+)["']/i.exec(tag);
+    if (!hrefMatch) continue;
+    try {
+      const resolved = new URL(hrefMatch[1].trim(), baseUrl).toString();
+      if (isSafeHttpUrl(resolved)) {
+        return resolved;
+      }
+    } catch {
+      // ignore malformed href
+    }
+  }
+  return null;
 }
 
 export async function safeFetchBytes(

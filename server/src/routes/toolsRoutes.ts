@@ -1,6 +1,4 @@
 import crypto from 'node:crypto';
-import fs from 'node:fs/promises';
-import path from 'node:path';
 import { Router, type Response } from 'express';
 import { z } from 'zod';
 import {
@@ -14,13 +12,8 @@ import type { AppConfig } from '../config.js';
 import type { AuthService } from '../auth/authService.js';
 import { createRequireAuth, type AuthenticatedRequest } from '../auth/middleware.js';
 import type { UserStorageService } from '../storage/userStorage.js';
-import {
-  SsrfError,
-  assertPublicHostname,
-  detectImageContentType,
-  extractHtmlTitle,
-  safeFetchBytes,
-} from '../security/safeFetch.js';
+import { SsrfError, extractHtmlTitle, safeFetchBytes } from '../security/safeFetch.js';
+import { FaviconCacheService } from '../services/faviconCache.js';
 
 const DOMAIN_REGEX = /^[a-zA-Z0-9.-]{1,253}$/;
 
@@ -225,13 +218,12 @@ export function createToolsRouter(
   storage: UserStorageService,
   authService: AuthService,
   config: AppConfig,
+  faviconCache = new FaviconCacheService(storage),
 ): Router {
   const router = Router();
   const requireAuth = createRequireAuth(authService, config);
 
-  router.use(requireAuth);
-
-  // GET /api/favicon?domain=example.com
+  // GET /api/favicon?domain=example.com — global host-keyed cache shared across all users
   router.get('/favicon', async (req: AuthenticatedRequest, res: Response) => {
     const domain = String(req.query.domain ?? '')
       .trim()
@@ -242,51 +234,23 @@ export function createToolsRouter(
     }
 
     try {
-      await assertPublicHostname(domain);
-    } catch (err) {
-      res.status(400).json({ error: err instanceof Error ? err.message : 'Blocked domain' });
-      return;
-    }
-
-    const hash = crypto.createHash('sha256').update(domain).digest('hex');
-    const cachePath = storage.resolveInsideRoot('cache', 'favicons', `${hash}.bin`);
-    const metaPath = storage.resolveInsideRoot('cache', 'favicons', `${hash}.type`);
-
-    try {
-      const [cachedBuf, cachedType] = await Promise.all([
-        fs.readFile(cachePath),
-        fs.readFile(metaPath, 'utf-8'),
-      ]);
-      res.setHeader('Content-Type', cachedType.trim());
+      const result = await faviconCache.getFavicon(domain);
       res.setHeader('X-Content-Type-Options', 'nosniff');
-      res.setHeader('Cache-Control', 'private, max-age=86400');
-      res.send(cachedBuf);
-      return;
-    } catch {
-      // cache miss
-    }
-
-    try {
-      const { buffer } = await safeFetchBytes(`https://${domain}/favicon.ico`, {
-        maxBytes: 64 * 1024,
-        timeoutMs: 3000,
-      });
-      const mime = detectImageContentType(buffer);
-      if (!mime) {
+      if (result.status === 'miss') {
+        res.setHeader('Cache-Control', 'public, max-age=3600');
         res.status(404).end();
         return;
       }
 
-      await fs.mkdir(path.dirname(cachePath), { recursive: true });
-      await Promise.all([
-        fs.writeFile(cachePath, buffer, { mode: 0o600 }),
-        fs.writeFile(metaPath, mime, { encoding: 'utf-8', mode: 0o600 }),
-      ]);
+      res.setHeader('ETag', result.etag);
+      res.setHeader('Cache-Control', 'public, max-age=604800, immutable');
+      if (req.get('If-None-Match') === result.etag) {
+        res.status(304).end();
+        return;
+      }
 
-      res.setHeader('Content-Type', mime);
-      res.setHeader('X-Content-Type-Options', 'nosniff');
-      res.setHeader('Cache-Control', 'private, max-age=86400');
-      res.send(buffer);
+      res.setHeader('Content-Type', result.mime);
+      res.send(result.buffer);
     } catch (err) {
       if (err instanceof SsrfError) {
         res.status(400).json({ error: err.message });
@@ -295,6 +259,8 @@ export function createToolsRouter(
       res.status(404).end();
     }
   });
+
+  router.use(requireAuth);
 
   // GET /api/metadata?url=https://example.com
   router.get('/metadata', async (req: AuthenticatedRequest, res: Response) => {
