@@ -2,6 +2,9 @@ import { defineConfig } from 'vitest/config';
 import path from 'node:path';
 
 export default defineConfig({
+  define: {
+    __APP_VERSION__: JSON.stringify('0.1.0'),
+  },
   resolve: {
     alias: {
       '@sbm/shared': path.resolve(__dirname, 'shared/src/index.ts'),
@@ -15,7 +18,6 @@ export default defineConfig({
       'server/src/**/*.test.ts',
       'client/src/**/*.test.{ts,tsx}',
     ],
-    environmentMatchGlobs: [['client/src/**/*.test.{ts,tsx}', 'jsdom']],
     coverage: {
       provider: 'v8',
       reporter: ['text', 'lcov', 'html'],
@@ -31,7 +33,7 @@ export default defineConfig({
         lines: 80,
         statements: 80,
         functions: 80,
-        branches: 75,
+        branches: 80,
       },
     },
   },
