@@ -84,6 +84,9 @@ describe('App & AuthView', () => {
     await waitFor(() => {
       expect(screen.getByLabelText(/Username/i)).toBeTruthy();
     });
+    expect(screen.getByText(/Self-hosted visual bookmark manager/i)).toBeTruthy();
+    const ghLink = screen.getByRole('link', { name: /GitHub Repository/i });
+    expect(ghLink.getAttribute('href')).toBe('https://github.com/seehase/simple-bookmark-manager');
 
     fireEvent.change(screen.getByLabelText(/Username/i), { target: { value: 'alice' } });
     fireEvent.change(screen.getByLabelText(/Password/i), { target: { value: 'strong-pass-123' } });

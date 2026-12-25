@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Bookmark, KeyRound, Lock, Sparkles, User } from 'lucide-react';
+import { Bookmark, ExternalLink, KeyRound, Lock, Sparkles, User } from 'lucide-react';
 import type { AuthConfigResponse, UserPublic } from '@sbm/shared';
 import { ApiError, authApi } from '../api/client';
 import { getPasswordStrengthLabel } from '../utils/passwordStrength';
@@ -96,6 +96,11 @@ export function AuthView({ onAuthenticated, backendVersion }: AuthViewProps) {
             <p className="text-xs text-slate-500 dark:text-slate-400">Simple Bookmark Manager</p>
           </div>
         </div>
+
+        <p className="text-xs text-center text-slate-500 dark:text-slate-400 leading-relaxed mb-5">
+          Self-hosted visual bookmark manager with multi-board lists, drag-and-drop organization,
+          quick links, and cross-device sync.
+        </p>
 
         <div className="flex rounded-lg bg-slate-100 dark:bg-slate-800 p-1 mb-6" role="tablist">
           <button
@@ -243,9 +248,20 @@ export function AuthView({ onAuthenticated, backendVersion }: AuthViewProps) {
           </button>
         </form>
 
-        <p className="mt-6 text-center text-xs text-slate-400 dark:text-slate-500">
-          Frontend v{__APP_VERSION__} · Backend v{backendVersion}
-        </p>
+        <div className="mt-6 pt-4 border-t border-slate-100 dark:border-slate-800 flex flex-col items-center gap-1.5 text-xs text-slate-400 dark:text-slate-500">
+          <a
+            href="https://github.com/seehase/simple-bookmark-manager"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 hover:underline font-medium"
+          >
+            GitHub Repository
+            <ExternalLink className="w-3 h-3" />
+          </a>
+          <p>
+            simple-bookmark-manager (SBM) v{__APP_VERSION__} - Backend v{backendVersion}
+          </p>
+        </div>
       </div>
     </main>
   );
