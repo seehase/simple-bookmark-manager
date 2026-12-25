@@ -103,7 +103,7 @@ export function ItemIcon({ icon, title, url, size = 16, color, cacheVersion = 0 
 
   useEffect(() => {
     setImgFailed(false);
-  }, [cacheVersion, url]);
+  }, [cacheVersion, url, icon?.type, icon?.value]);
 
   if (icon?.type === 'emoji' && icon.value) {
     return (
@@ -124,6 +124,36 @@ export function ItemIcon({ icon, title, url, size = 16, color, cacheVersion = 0 
         aria-hidden="true"
         className="shrink-0"
         style={{ width: size, height: size, color }}
+      />
+    );
+  }
+
+  if (icon?.type === 'upload' && icon.value && !imgFailed) {
+    return (
+      <img
+        src={`/api/user-icons/${encodeURIComponent(icon.value)}`}
+        alt=""
+        width={size}
+        height={size}
+        loading="lazy"
+        onError={() => setImgFailed(true)}
+        className="shrink-0 rounded-xs object-contain"
+        style={{ width: size, height: size }}
+      />
+    );
+  }
+
+  if (icon?.type === 'url' && icon.value && !imgFailed) {
+    return (
+      <img
+        src={`/api/user-icons/proxy?url=${encodeURIComponent(icon.value)}`}
+        alt=""
+        width={size}
+        height={size}
+        loading="lazy"
+        onError={() => setImgFailed(true)}
+        className="shrink-0 rounded-xs object-contain"
+        style={{ width: size, height: size }}
       />
     );
   }

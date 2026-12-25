@@ -277,4 +277,10 @@ export const toolsApi = {
       method: 'POST',
     });
   },
+  uploadUserIcon(dataBase64: string): Promise<{ iconId: string; mime: string }> {
+    return apiFetch<{ iconId: string; mime: string }>('/api/user-icons/upload', {
+      method: 'POST',
+      body: JSON.stringify({ dataBase64 }),
+    });
+  },
 };

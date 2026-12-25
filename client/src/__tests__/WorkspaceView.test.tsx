@@ -252,14 +252,23 @@ describe('WorkspaceView', () => {
 
     fireEvent.change(screen.getByLabelText(/^URL$/i), { target: { value: 'https://react.dev' } });
     fireEvent.change(screen.getByLabelText(/^Title$/i), { target: { value: 'React' } });
-    fireEvent.click(screen.getByRole('button', { name: 'emoji' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Emoji' }));
     fireEvent.change(screen.getByPlaceholderText(/e\.g\./i), { target: { value: '⚛️' } });
     fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
     await waitFor(() => expect(screen.getByText('React')).toBeTruthy());
 
-    // Edit bookmark
+    // Edit bookmark with custom Icon URL
     fireEvent.click(screen.getByLabelText(/Edit bookmark React/i));
     fireEvent.change(screen.getByLabelText(/^Title$/i), { target: { value: 'React Docs' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Icon URL' }));
+    fireEvent.change(screen.getByLabelText(/Alternative icon URL/i), {
+      target: { value: 'https://react.dev/favicon.ico' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Upload' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Icon URL' }));
+    fireEvent.change(screen.getByLabelText(/Alternative icon URL/i), {
+      target: { value: 'https://react.dev/favicon.ico' },
+    });
     fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
     await waitFor(() => expect(screen.getByText('React Docs')).toBeTruthy());
 
@@ -280,7 +289,7 @@ describe('WorkspaceView', () => {
     fireEvent.click(screen.getByRole('button', { name: /New List/i }));
     fireEvent.change(screen.getByLabelText(/List Title/i), { target: { value: 'Homelab' } });
     fireEvent.click(screen.getByLabelText(/Color #10b981/i));
-    fireEvent.click(screen.getByRole('button', { name: 'lucide' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Lucide' }));
     fireEvent.change(screen.getByLabelText(/Lucide icon/i), { target: { value: 'server' } });
     fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
     await waitFor(() => expect(screen.getByText('Homelab')).toBeTruthy());

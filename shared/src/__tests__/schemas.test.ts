@@ -48,6 +48,15 @@ describe('Shared Schemas', () => {
   it('validates lucide icons, search engines, usernames, and passwords', () => {
     expect(iconConfigSchema.parse({ type: 'lucide', value: 'rocket' }).value).toBe('rocket');
     expect(() => iconConfigSchema.parse({ type: 'lucide', value: 'not-allowed-icon' })).toThrow();
+    expect(
+      iconConfigSchema.parse({ type: 'url', value: 'https://example.com/icon.png' }).value,
+    ).toBe('https://example.com/icon.png');
+    expect(() => iconConfigSchema.parse({ type: 'url', value: 'javascript:alert(1)' })).toThrow();
+    const validUploadId = crypto.randomUUID();
+    expect(iconConfigSchema.parse({ type: 'upload', value: validUploadId }).value).toBe(
+      validUploadId,
+    );
+    expect(() => iconConfigSchema.parse({ type: 'upload', value: '../escape' })).toThrow();
 
     expect(
       searchEngineSchema.parse({

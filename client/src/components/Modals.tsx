@@ -1,5 +1,5 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
-import { X } from 'lucide-react';
+import { Upload, X } from 'lucide-react';
 import {
   ALLOWED_LUCIDE_ICONS,
   isSafeHttpUrl,
@@ -9,6 +9,8 @@ import {
   type SortMode,
   type UserConfig,
 } from '@sbm/shared';
+import { ApiError, toolsApi } from '../api/client';
+import { ItemIcon } from './ItemIcon';
 
 const COLOR_SWATCHES = [
   '#3b82f6',
@@ -69,22 +71,62 @@ function IconPickerFields({
   icon: IconConfig;
   onChange: (next: IconConfig) => void;
 }) {
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+
+  async function handleFileUpload(file: File) {
+    setUploadError(null);
+    if (file.size > 512 * 1024) {
+      setUploadError('Icon file must be 512 KB or smaller');
+      return;
+    }
+    setUploading(true);
+    try {
+      const dataBase64 = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result ?? ''));
+        reader.onerror = () => reject(new Error('Failed to read file'));
+        reader.readAsDataURL(file);
+      });
+      const res = await toolsApi.uploadUserIcon(dataBase64);
+      onChange({ type: 'upload', value: res.iconId });
+    } catch (err) {
+      setUploadError(err instanceof ApiError ? err.message : 'Icon upload failed');
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  const options: { id: IconConfig['type']; label: string }[] = [
+    { id: 'auto', label: 'Auto' },
+    { id: 'emoji', label: 'Emoji' },
+    { id: 'lucide', label: 'Lucide' },
+    { id: 'url', label: 'Icon URL' },
+    { id: 'upload', label: 'Upload' },
+  ];
+
   return (
     <div className="space-y-2">
       <label className="block text-xs font-medium text-slate-600 dark:text-slate-400">Icon</label>
-      <div className="flex gap-2">
-        {(['auto', 'emoji', 'lucide'] as const).map((t) => (
+      <div className="flex flex-wrap gap-1.5">
+        {options.map((opt) => (
           <button
-            key={t}
+            key={opt.id}
             type="button"
-            onClick={() => onChange({ type: t, value: t === 'lucide' ? 'bookmark' : '' })}
-            className={`px-2.5 py-1 text-xs rounded-md border cursor-pointer capitalize ${
-              icon.type === t
+            onClick={() => {
+              setUploadError(null);
+              onChange({
+                type: opt.id,
+                value: opt.id === 'lucide' ? 'bookmark' : opt.id === icon.type ? icon.value : '',
+              });
+            }}
+            className={`px-2.5 py-1 text-xs rounded-md border cursor-pointer ${
+              icon.type === opt.id
                 ? 'border-blue-500 bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 font-medium'
                 : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400'
             }`}
           >
-            {t}
+            {opt.label}
           </button>
         ))}
       </div>
@@ -111,6 +153,50 @@ function IconPickerFields({
             </option>
           ))}
         </select>
+      )}
+      {icon.type === 'url' && (
+        <div className="space-y-1">
+          <input
+            type="url"
+            aria-label="Alternative icon URL"
+            value={icon.value}
+            onChange={(e) => onChange({ type: 'url', value: e.target.value })}
+            placeholder="https://example.com/custom-icon.png"
+            className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-1.5 text-sm"
+          />
+          <p className="text-[11px] text-slate-400">
+            Overrides the cached host icon for your account only.
+          </p>
+        </div>
+      )}
+      {icon.type === 'upload' && (
+        <div className="space-y-1.5">
+          <div className="flex items-center gap-3">
+            <label className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 px-3 py-1.5 text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer">
+              <Upload className="w-3.5 h-3.5" />
+              {uploading ? 'Uploading...' : 'Choose Image (PNG, ICO, WebP, JPG, GIF)'}
+              <input
+                type="file"
+                accept=".png,.ico,.gif,.jpg,.jpeg,.webp,image/png,image/x-icon,image/gif,image/jpeg,image/webp"
+                className="sr-only"
+                disabled={uploading}
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) void handleFileUpload(file);
+                }}
+              />
+            </label>
+            {icon.value && <ItemIcon icon={icon} title="Custom icon" size={24} />}
+          </div>
+          <p className="text-[11px] text-slate-400">
+            Stored privately in your account (max 512 KB); does not modify the global icon cache.
+          </p>
+          {uploadError && (
+            <p role="alert" className="text-xs text-red-600 dark:text-red-400">
+              {uploadError}
+            </p>
+          )}
+        </div>
       )}
     </div>
   );

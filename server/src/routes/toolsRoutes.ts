@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { Router, type Response } from 'express';
 import { z } from 'zod';
 import {
+  UUID_REGEX,
   isSafeHttpUrl,
   type Board,
   type BookmarkItem,
@@ -12,10 +13,20 @@ import type { AppConfig } from '../config.js';
 import type { AuthService } from '../auth/authService.js';
 import { createRequireAuth, type AuthenticatedRequest } from '../auth/middleware.js';
 import type { UserStorageService } from '../storage/userStorage.js';
-import { SsrfError, extractHtmlTitle, safeFetchBytes } from '../security/safeFetch.js';
+import {
+  SsrfError,
+  detectImageContentType,
+  extractHtmlTitle,
+  safeFetchBytes,
+} from '../security/safeFetch.js';
 import { FaviconCacheService, buildMonogramSvg } from '../services/faviconCache.js';
 
 const DOMAIN_REGEX = /^[a-zA-Z0-9.-]{1,253}$/;
+const MAX_UPLOAD_ICON_BYTES = 512 * 1024; // 512 KB
+
+const uploadIconSchema = z.object({
+  dataBase64: z.string().min(8).max(750_000),
+});
 
 const importBodySchema = z.object({
   format: z.enum(['json', 'html']),
@@ -274,6 +285,87 @@ export function createToolsRouter(
   router.post('/favicon/refresh', async (_req: AuthenticatedRequest, res: Response) => {
     const result = await faviconCache.clearCache();
     res.json(result);
+  });
+
+  // POST /api/user-icons/upload — per-user custom icon upload (never modifies global cache)
+  // TODO(security): Integrate optional antivirus/malware scanning sandbox for uploaded files in production.
+  router.post('/user-icons/upload', async (req: AuthenticatedRequest, res: Response) => {
+    const parsed = uploadIconSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid icon upload payload' });
+      return;
+    }
+
+    const stripped = parsed.data.dataBase64.replace(/^data:[^;]+;base64,/i, '');
+    const buffer = Buffer.from(stripped, 'base64');
+    if (buffer.length === 0 || buffer.length > MAX_UPLOAD_ICON_BYTES) {
+      res.status(400).json({ error: 'Icon file must be between 1 byte and 512 KB' });
+      return;
+    }
+
+    const mime = detectImageContentType(buffer);
+    if (!mime) {
+      res
+        .status(400)
+        .json({ error: 'Unsupported icon format (allowed: PNG, ICO, GIF, JPEG, WebP)' });
+      return;
+    }
+
+    const userId = req.user!.id;
+    const iconId = crypto.randomUUID();
+    await storage.withLock(`user:${userId}`, () =>
+      storage.writeUserIcon(userId, iconId, buffer, mime),
+    );
+    res.status(201).json({ iconId, mime });
+  });
+
+  // GET /api/user-icons/proxy?url=... — per-user alternative icon URL (bypasses global host cache)
+  router.get('/user-icons/proxy', async (req: AuthenticatedRequest, res: Response) => {
+    const rawUrl = String(req.query.url ?? '').trim();
+    if (!isSafeHttpUrl(rawUrl)) {
+      res.status(400).json({ error: 'Invalid http(s) icon URL' });
+      return;
+    }
+
+    try {
+      const { buffer } = await safeFetchBytes(rawUrl, {
+        maxBytes: MAX_UPLOAD_ICON_BYTES,
+        timeoutMs: 3000,
+      });
+      const mime = detectImageContentType(buffer);
+      if (!mime) {
+        res.status(400).json({ error: 'URL did not return a supported image format' });
+        return;
+      }
+      res.setHeader('Content-Type', mime);
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Cache-Control', 'private, max-age=86400');
+      res.send(buffer);
+    } catch (err) {
+      if (err instanceof SsrfError) {
+        res.status(400).json({ error: err.message });
+        return;
+      }
+      res.status(404).end();
+    }
+  });
+
+  // GET /api/user-icons/:iconId — serves a user's own uploaded icon only
+  router.get('/user-icons/:iconId', async (req: AuthenticatedRequest, res: Response) => {
+    const iconId = String(req.params.iconId ?? '');
+    if (!UUID_REGEX.test(iconId)) {
+      res.status(400).json({ error: 'Invalid icon ID' });
+      return;
+    }
+    const icon = await storage.readUserIcon(req.user!.id, iconId);
+    if (!icon) {
+      res.status(404).json({ error: 'Icon not found' });
+      return;
+    }
+    res.setHeader('Content-Type', icon.mime);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'private, max-age=604800, immutable');
+    res.send(icon.buffer);
   });
 
   // GET /api/metadata?url=https://example.com

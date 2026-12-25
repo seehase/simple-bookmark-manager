@@ -60,8 +60,8 @@ export type AllowedLucideIcon = (typeof ALLOWED_LUCIDE_ICONS)[number];
 
 export const iconConfigSchema = z
   .object({
-    type: z.enum(['auto', 'emoji', 'lucide']).default('auto'),
-    value: z.string().max(64).default(''),
+    type: z.enum(['auto', 'emoji', 'lucide', 'url', 'upload']).default('auto'),
+    value: z.string().max(2048).default(''),
   })
   .superRefine((val, ctx) => {
     if (
@@ -72,6 +72,18 @@ export const iconConfigSchema = z
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         message: 'Unsupported lucide icon name',
+      });
+    }
+    if (val.type === 'url' && val.value && !isSafeHttpUrl(val.value)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Icon URL must start with http:// or https://',
+      });
+    }
+    if (val.type === 'upload' && val.value && !UUID_REGEX.test(val.value)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Invalid uploaded icon ID',
       });
     }
   });

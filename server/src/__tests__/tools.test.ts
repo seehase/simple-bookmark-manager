@@ -60,6 +60,69 @@ describe('Tools API (Favicon SSRF, Metadata, Import/Export)', () => {
     expect(typeof refreshRes.body.cacheVersion).toBe('number');
   });
 
+  it('supports per-user custom icon upload with magic-byte validation, isolation, and SSRF-safe icon URL proxy', async () => {
+    const config = loadConfig({
+      nodeEnv: 'test',
+      host: '127.0.0.1',
+      dataDir: tmpDir,
+      registrationMode: 'open',
+    });
+    const { app } = await createApp(config);
+
+    // Register Alice and Bob
+    const alice = request.agent(app);
+    const csrfA1 = (await alice.get('/api/auth/csrf')).body.csrfToken as string;
+    await alice
+      .post('/api/auth/register')
+      .set('X-CSRF-Token', csrfA1)
+      .send({ username: 'alice', password: 'strong-password-123' });
+    const csrfA = (await alice.get('/api/auth/csrf')).body.csrfToken as string;
+
+    const bob = request.agent(app);
+    const csrfB1 = (await bob.get('/api/auth/csrf')).body.csrfToken as string;
+    await bob
+      .post('/api/auth/register')
+      .set('X-CSRF-Token', csrfB1)
+      .send({ username: 'bob', password: 'strong-password-123' });
+
+    // Rejects non-image SVG upload
+    const svgUpload = await alice
+      .post('/api/user-icons/upload')
+      .set('X-CSRF-Token', csrfA)
+      .send({
+        dataBase64: Buffer.from('<svg><script>alert(1)</script></svg>').toString('base64'),
+      });
+    expect(svgUpload.status).toBe(400);
+
+    // Accepts valid PNG upload
+    const pngBytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const pngUpload = await alice
+      .post('/api/user-icons/upload')
+      .set('X-CSRF-Token', csrfA)
+      .send({ dataBase64: `data:image/png;base64,${pngBytes.toString('base64')}` });
+    expect(pngUpload.status).toBe(201);
+    const iconId = pngUpload.body.iconId as string;
+
+    // Alice can fetch her own uploaded icon
+    const aliceFetch = await alice.get(`/api/user-icons/${iconId}`);
+    expect(aliceFetch.status).toBe(200);
+    expect(aliceFetch.headers['content-type']).toContain('image/png');
+    expect(aliceFetch.headers['x-content-type-options']).toBe('nosniff');
+
+    // Bob cannot access Alice's private uploaded icon
+    const bobFetch = await bob.get(`/api/user-icons/${iconId}`);
+    expect(bobFetch.status).toBe(404);
+
+    // Invalid UUID rejected
+    expect((await alice.get('/api/user-icons/not-a-uuid')).status).toBe(400);
+
+    // Per-user icon URL proxy blocks private IPs / non-http URLs
+    expect((await alice.get('/api/user-icons/proxy?url=http://127.0.0.1/icon.png')).status).toBe(
+      400,
+    );
+    expect((await alice.get('/api/user-icons/proxy?url=javascript:alert(1)')).status).toBe(400);
+  });
+
   it('exports JSON and Netscape HTML and imports both while stripping unsafe URLs', async () => {
     const { agent, csrf } = await setupAuthed();
 

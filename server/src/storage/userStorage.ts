@@ -209,6 +209,45 @@ export class UserStorageService {
     return this.resolveInsideRoot('users', userId, 'lists', `${listId}.json`);
   }
 
+  private userIconPaths(userId: string, iconId: string): { binPath: string; metaPath: string } {
+    this.assertUuid(userId, 'userId');
+    this.assertUuid(iconId, 'iconId');
+    return {
+      binPath: this.resolveInsideRoot('users', userId, 'icons', `${iconId}.bin`),
+      metaPath: this.resolveInsideRoot('users', userId, 'icons', `${iconId}.type`),
+    };
+  }
+
+  async writeUserIcon(userId: string, iconId: string, buffer: Buffer, mime: string): Promise<void> {
+    const { binPath, metaPath } = this.userIconPaths(userId, iconId);
+    await fs.mkdir(path.dirname(binPath), { recursive: true });
+    const tmpBin = `${binPath}.tmp.${crypto.randomBytes(6).toString('hex')}`;
+    await fs.writeFile(tmpBin, buffer, { mode: 0o600 });
+    await fs.rename(tmpBin, binPath);
+    const tmpMeta = `${metaPath}.tmp.${crypto.randomBytes(6).toString('hex')}`;
+    await fs.writeFile(tmpMeta, mime, { encoding: 'utf-8', mode: 0o600 });
+    await fs.rename(tmpMeta, metaPath);
+  }
+
+  async readUserIcon(
+    userId: string,
+    iconId: string,
+  ): Promise<{ buffer: Buffer; mime: string } | null> {
+    const { binPath, metaPath } = this.userIconPaths(userId, iconId);
+    try {
+      const [buffer, mime] = await Promise.all([
+        fs.readFile(binPath),
+        fs.readFile(metaPath, 'utf-8'),
+      ]);
+      return { buffer, mime: mime.trim() };
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
+        return null;
+      }
+      throw err;
+    }
+  }
+
   async readUserConfig(userId: string): Promise<UserConfig | null> {
     const raw = await this.readJsonOrNull<unknown>(this.userConfigPath(userId));
     if (!raw) return null;
