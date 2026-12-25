@@ -10,13 +10,13 @@
 
   Then open `http://localhost:5173` (backend listens on `http://127.0.0.1:3333`).
 
-- **Docker Compose**:
+- **Docker Compose / Podman**:
 
   ```bash
   docker compose up -d --build
   ```
 
-  Then open `http://localhost:8333` (all user data is persisted in `./data`).
+  Then open `http://localhost:8333` (all user data is persisted in `./data`). For step-by-step **Podman on macOS** and Docker testing instructions, see [Local Container Testing](local-container.md).
 
 ## Getting Started
 
