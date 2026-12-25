@@ -3,6 +3,7 @@
 ## 1. Functional & UI Specification
 
 ### 1.1 Core Hierarchy & Features
+
 SBM (SimpleBookmarkManager) is a visual 2D bookmark start-page built around a **Boards → Columns → Categories (Lists) → Bookmark Items** hierarchy:
 
 | Area | Planned Implementation |
@@ -60,6 +61,7 @@ A **folder-per-user with one JSON file per bookmark list + `config.json`** gives
 ### 3.1 JSON Schemas
 
 **`config.json`**
+
 ```json
 {
   "schemaVersion": 1,
@@ -95,6 +97,7 @@ A **folder-per-user with one JSON file per bookmark list + `config.json`** gives
 ```
 
 **`lists/<listId>.json`**
+
 ```json
 {
   "id": "list-uuid-1",
@@ -118,9 +121,11 @@ A **folder-per-user with one JSON file per bookmark list + `config.json`** gives
   ]
 }
 ```
+
 > **Icon types**: `"auto"` (favicon proxy + monogram fallback), `"emoji"` (single Unicode emoji), `"lucide"` (allow-listed `lucide-react` icon name).
 
 ### 3.2 Concurrency & Atomicity
+
 - All writes go through a `UserStorageService` that serializes writes per `userId` (in-memory async mutex queue) and writes to `<file>.tmp.<rand>` followed by `fs.rename()` so a crash or power loss never leaves half-written JSON.
 - All `userId`, `boardId`, and `listId` values are strict UUIDv4s validated against `/^[0-9a-f-]{36}$/i`, and every resolved path is checked against `resolved.startsWith(dataRoot + path.sep)`.
 
@@ -129,6 +134,7 @@ A **folder-per-user with one JSON file per bookmark list + `config.json`** gives
 ## 4. Authentication & Multi-Device Strategy
 
 ### Recommended Approach: Username + Password (`Argon2id`) + Server-Side `HttpOnly` Session Cookies
+
 This directly satisfies "simple, reusable across different devices, encrypted credentials, and if valid load config from file" while adhering to web security best practices:
 
 1. **Password Storage**: Hash passwords with **Argon2id** (unique per-user salt). Plaintext passwords are never stored or logged. Enforce strong passwords (minimum 12 characters recommended, minimum 8 enforced, up to 128 characters, all characters allowed without arbitrary class restrictions).
@@ -196,12 +202,14 @@ All `/api/*` endpoints (except `/api/health`, `/api/auth/csrf`, `/api/auth/login
 ## 7. Local Development (No Docker) & Docker Deployment
 
 ### 7.1 Local Development & Testing Without Docker
+
 The app **must** run and be testable directly on the host machine (Node.js 22+) without Docker:
 
 - **Environment Configuration (`.env.local`)**:
   - Provide `.env.local.example` in the repo root (and ensure `.env.local` is listed in `.gitignore`).
   - Backend loads `.env.local` automatically in non-production mode (via Node's `--env-file-if-exists=.env.local` or `dotenv` loading `.env.local`).
   - Default local settings:
+
     ```dotenv
     NODE_ENV=development
     HOST=127.0.0.1
@@ -212,6 +220,7 @@ The app **must** run and be testable directly on the host machine (Node.js 22+) 
     COOKIE_SECURE=false
     CORS_ORIGIN=http://localhost:5173
     ```
+
   - **Localhost Binding**: Both the Express backend (`127.0.0.1:3333`) and Vite frontend (`127.0.0.1:5173`) bind strictly to `127.0.0.1` / `localhost` during local development and testing (never `0.0.0.0`).
   - **Dev Proxy**: Vite proxies `/api/*` requests to `http://127.0.0.1:3333` so frontend & backend share a single origin locally (matching production cookie & CSRF behavior with zero CORS issues).
 - **Root Scripts (`package.json`)**:
@@ -233,10 +242,12 @@ The app **must** run and be testable directly on the host machine (Node.js 22+) 
 ### 7.2 Docker & `docker-compose.yml` Architecture
 
 ### Multi-Stage `Dockerfile`
+
 1. **Stage 1 (`builder`)**: `node:22-alpine`, installs dependencies for `client/` and `server/`, runs `vite build` and `tsc`.
 2. **Stage 2 (`runtime`)**: `node:22-alpine`, copies compiled `server/dist`, production `node_modules`, and `client/dist`, sets `USER node`, exposes `3333`, defines `VOLUME ["/data"]`, and adds `HEALTHCHECK`.
 
 ### `docker-compose.yml`
+
 ```yaml
 services:
   bookmark-manager:
@@ -261,6 +272,7 @@ services:
 ## 8. Build Scripts, CI/CD, Semantic Versioning, Testing & Documentation
 
 ### 8.1 Semantic Versioning (Backend & Frontend)
+
 - Maintain synchronized **SemVer** (`MAJOR.MINOR.PATCH`, starting at `0.1.0`) across root `package.json`, `server/package.json`, and `client/package.json`.
 - **Runtime Visibility**:
   - Backend reads its `package.json` version and returns `{ status: "ok", version }` on `GET /api/health` and logs it on startup.
@@ -270,6 +282,7 @@ services:
   - **GitHub Actions Release (`.github/workflows/release.yml`)**: Uses **Conventional Commits** (`fix:` → patch, `feat:` → minor, `feat!:` / `BREAKING CHANGE:` → major) with `release-please` to automatically compute the next SemVer, bump all `package.json` files, update `CHANGELOG.md`, tag the release, and optionally build/push the Docker image to GHCR (`ghcr.io/<owner>/simple-bookmark-manager:<version>` + `latest`).
 
 ### 8.2 Build Scripts, Linting (Code & Markdown) & GitHub CI
+
 - **Code & Markdown Linting**:
   - **Code**: ESLint (`eslint.config.mjs` with `typescript-eslint`, `eslint-plugin-react-hooks`, `eslint-plugin-react-refresh`) + Prettier check (`.prettierrc`).
   - **Markdown**: `markdownlint-cli2` (`.markdownlint.jsonc`) covering `README.md`, `AGENT.md`, `docs/**/*.md`, and `.github/**/*.md`.
@@ -281,11 +294,13 @@ services:
   - Runs on every push and pull request: installs dependencies, runs `npm run lint` (code + Markdown), runs `npm run typecheck`, executes unit & integration tests with the **≥ 80% coverage gate**, runs `npm run build`, and verifies `docker build` succeeds.
 
 ### 8.3 Testing & Coverage Requirement (≥ 80%)
+
 - Use **Vitest** + **Supertest** (backend API, storage, auth, CSRF, SSRF, import/export) and **Vitest** + **React Testing Library** (frontend components, search, drag-and-drop state, modals).
 - Enforce a **minimum 80% test coverage threshold** (`lines`, `statements`, `functions`, `branches` via `@vitest/coverage-v8`) in both `npm run test:coverage` and GitHub CI.
 - All local and CI tests run without Docker, using isolated temporary data directories and binding test servers strictly to `127.0.0.1`.
 
 ### 8.4 Documentation, `AGENT.md`, `README.md` & `.github/skills/`
+
 - **`README.md`**: Complete project overview, screenshots/feature list, quick start for **Docker Compose** (`8333:3333`) and **Local Dev without Docker** (`.env.local`, `127.0.0.1:3333` / `5173`), IDE run config instructions, environment variable reference, testing/coverage commands, SemVer workflow, and links to `/docs/`.
 - **`AGENT.md`** (repo root): Concise engineering & AI-agent handbook documenting the repository structure, BFF architecture, JSON storage invariants, auth/CSRF/SSRF security rules, drag-and-drop state model, and step-by-step recipes for adding new API endpoints, UI features, and tests cleanly.
 - **Documentation under `/docs/`**:
@@ -303,6 +318,7 @@ services:
 ## 9. Implementation Phases
 
 ### Phase 1: Project Scaffolding, Local Dev Setup & Core Infrastructure
+
 - Initialize workspace structure (`client/`, `server/`, `shared/` types, root `package.json` scripts for `dev`, `dev:server`, `dev:client`, `lint`, `lint:code`, `lint:md`, `lint:fix`, `typecheck`, `build`, `build:docker`, `test`, `test:coverage`, `version:patch|minor|major`).
 - Configure ESLint (`eslint.config.mjs`), Prettier (`.prettierrc`), and `markdownlint-cli2` (`.markdownlint.jsonc`) and wire `npm run lint` into `npm run build`.
 - Add `scripts/bump-version.mjs`, `.env.local.example`, `.gitignore` rules for `.env.local` and `data-local/`, Vite `/api` dev proxy, and IDE run configs for **VS Code / Antigravity** (`.vscode/launch.json`, `.vscode/tasks.json`) and **IntelliJ / WebStorm** (`.run/*.run.xml`).
@@ -310,10 +326,12 @@ services:
 - Implement `UserStorageService` with UUID path guards, atomic writes, per-user write locking, and workspace `ETag` computation.
 
 ### Phase 2: Authentication & Session Management
+
 - Implement `/api/auth/*` (`register`, `login`, `logout`, `me`, `csrf`) with `argon2` hashing, `HttpOnly` session cookies, CSRF validation, and starter board seeding for new users.
 - Build React Login / Register views with strong-password feedback and clean error handling (no native `alert()`/`confirm()`).
 
 ### Phase 3: Multi-Board Column UI, Quick Links & CRUD
+
 - Build Top Bar:
   - **Board Tabs** (switch, add, rename, delete boards).
   - Editable **Quick-Links** bar (add/edit/delete shortcuts with auto/emoji/lucide icons).
@@ -326,12 +344,14 @@ services:
   - Hook up `visibilitychange` workspace revalidation (`ETag`/`304`) for automatic cross-device sync.
 
 ### Phase 4: Drag & Drop (`@dnd-kit`)
+
 - Reorder bookmarks within a single list (optimistic UI update + `PATCH /api/lists/:listId`).
 - Move bookmarks across different lists, including dropping into empty lists (optimistic UI update + atomic `POST /api/lists/move-item`).
 - Drag lists within a column and across different columns (`PATCH /api/boards/:boardId` updating `columns: string[][]`).
 - Reorder Quick-Links and Board Tabs (`PATCH /api/config`).
 
 ### Phase 5: Bookmarklet, Keyboard UX, Metadata/Favicon Proxy, Import/Export & PWA
+
 - Implement shared SSRF-protected fetcher for `/api/favicon` (+ disk cache) and `/api/metadata` (auto-fetch page `<title>` button in Add Bookmark modal).
 - Add **Keyboard-First UX** (`/` focuses search, `↑`/`↓` navigates filtered results, `Enter` opens selected bookmark or runs web search, `Esc` clears/closes modals).
 - Add **One-Click Bookmarklet** generator in Settings + query-param handler (`/?addUrl=...&addTitle=...`) that opens the pre-filled Add Bookmark modal after authenticating.
@@ -339,6 +359,7 @@ services:
 - Add minimal PWA `manifest.json` + app icons for mobile "Add to Home Screen".
 
 ### Phase 6: Testing (≥ 80% Coverage), CI/CD, Dockerization & Documentation
+
 - Complete backend & frontend Vitest suites and verify **≥ 80% coverage** across lines, statements, functions, and branches.
 - Add `.github/workflows/ci.yml` and `.github/workflows/release.yml` (Conventional Commits SemVer + Docker build).
 - Write multi-stage `Dockerfile`, `.dockerignore`, and `docker-compose.yml` (`8333:3333`).
@@ -350,6 +371,7 @@ services:
 ## 10. Verification Plan
 
 ### 10.1 Functional Verification
+
 1. **Local Dev (No Docker)**: Copy `.env.local.example` → `.env.local`, run `npm run dev` (and verify VS Code/Antigravity & IntelliJ run configs), confirm backend listens on `127.0.0.1:3333`, frontend on `http://localhost:5173`, `/api/health` proxies cleanly and returns the current SemVer, and `npm run test:coverage` passes with **≥ 80% coverage** without Docker.
 2. **Build, Linting & Versioning**: Run `npm run lint` (verify both code ESLint/Prettier and Markdown `markdownlint-cli2` pass with zero errors), run `npm run version:patch` (confirm root, `server/`, and `client/` versions stay in sync), run `npm run build` and `npm start` locally, and verify Frontend & Backend versions display in Settings.
 3. **Auth & Multi-Device Sync**: Register user, log in from two separate browser sessions, edit a bookmark in Session A, switch focus to Session B and verify `visibilitychange` + `ETag` updates Session B automatically; verify logout invalidates session.
@@ -366,6 +388,7 @@ services:
 8. **Docs & Repo Artifacts**: Confirm `README.md`, `AGENT.md`, `.github/skills/*`, `.github/workflows/*`, and `/docs/{user-guide,architecture,implementation}.md` are complete and accurate.
 
 ### 10.2 Security Verification
+
 - **Local Test Binding**: During automated and local testing, bind the test server strictly to `127.0.0.1` / `localhost` (never `0.0.0.0`).
 - **XSS & URL Safety**: Attempt saving bookmark titles with `<script>alert(1)</script>`, URLs with `javascript:alert(1)`, and bookmarklet query params `/?addUrl=javascript:alert(1)` — verify React escapes titles as plain text and backend/frontend reject non-`http:`/`https:` URLs.
 - **CSP & Security Headers**: Verify responses include strict `Content-Security-Policy` (no `unsafe-inline`/`unsafe-eval`), `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, and `Cache-Control: no-store` on authenticated API responses.

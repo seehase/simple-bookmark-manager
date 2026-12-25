@@ -52,6 +52,7 @@ npm run build
 ## 4. Reporting Format
 
 Group findings by severity:
+
 1. **Blocker** (security vulnerability, data corruption risk, failing gate)
 2. **Major** (broken edge case, missing test coverage, architectural drift)
 3. **Minor / Nit** (readability, naming, minor UX polish)

@@ -12,22 +12,31 @@ Use this skill whenever you add or modify TypeScript, React, JSON, or Markdown f
 Run from the repository root:
 
 - **Check everything (code + markdown)**:
+
   ```bash
   npm run lint
   ```
+
 - **Check code only (ESLint + Prettier check)**:
+
   ```bash
   npm run lint:code
   ```
+
 - **Check Markdown only (`markdownlint-cli2`)**:
+
   ```bash
   npm run lint:md
   ```
+
 - **Auto-fix safe lint & formatting issues**:
+
   ```bash
   npm run lint:fix
   ```
+
 - **Type-check without emitting**:
+
   ```bash
   npm run typecheck
   ```

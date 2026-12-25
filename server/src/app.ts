@@ -1,0 +1,129 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import express, { type Express, type NextFunction, type Request, type Response } from 'express';
+import helmet from 'helmet';
+import cors from 'cors';
+import cookieParser from 'cookie-parser';
+import rateLimit from 'express-rate-limit';
+import type { HealthResponse } from '@sbm/shared';
+import type { AppConfig } from './config.js';
+import { logger } from './logger.js';
+import { UserStorageService } from './storage/userStorage.js';
+
+export interface CreateAppResult {
+  app: Express;
+  storage: UserStorageService;
+}
+
+const ALLOWED_METHODS = new Set(['GET', 'HEAD', 'OPTIONS', 'POST', 'PATCH', 'DELETE']);
+
+export async function createApp(config: AppConfig): Promise<CreateAppResult> {
+  const storage = new UserStorageService(config.dataDir);
+  await storage.init();
+
+  const app = express();
+  app.disable('x-powered-by');
+  if (config.nodeEnv === 'production') {
+    app.set('trust proxy', 1);
+  }
+
+  // Strict HTTP method allow-list (blocks TRACE, TRACK, PUT, etc.)
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    if (!ALLOWED_METHODS.has(req.method)) {
+      res.status(405).json({ error: 'Method not allowed' });
+      return;
+    }
+    next();
+  });
+
+  // Security headers & strict CSP
+  app.use(
+    helmet({
+      contentSecurityPolicy: {
+        useDefaults: false,
+        directives: {
+          defaultSrc: ["'self'"],
+          scriptSrc: ["'self'"],
+          styleSrc: ["'self'"],
+          imgSrc: ["'self'", 'data:'],
+          fontSrc: ["'self'"],
+          connectSrc: ["'self'"],
+          objectSrc: ["'none'"],
+          baseUri: ["'self'"],
+          formAction: ["'self'"],
+          frameAncestors: ["'none'"],
+        },
+      },
+      frameguard: { action: 'deny' },
+      noSniff: true,
+      referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
+    }),
+  );
+
+  // Disable unused browser features
+  app.use((_req: Request, res: Response, next: NextFunction) => {
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    next();
+  });
+
+  // Strict CORS (single trusted origin, never wildcard with credentials)
+  app.use(
+    cors({
+      origin: config.corsOrigin,
+      credentials: true,
+      methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
+      allowedHeaders: ['Content-Type', 'X-CSRF-Token', 'If-None-Match'],
+    }),
+  );
+
+  app.use(cookieParser());
+  app.use(express.json({ limit: '1mb' }));
+
+  // Global API rate limit
+  const apiLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: config.nodeEnv === 'test' ? 10000 : 600,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: 'Too many requests, please try again later' },
+  });
+  app.use('/api', apiLimiter);
+
+  // Prevent browser caching of authenticated API responses
+  app.use('/api', (_req: Request, res: Response, next: NextFunction) => {
+    res.setHeader('Cache-Control', 'no-store');
+    next();
+  });
+
+  // Health endpoint
+  app.get('/api/health', (_req: Request, res: Response) => {
+    const payload: HealthResponse = {
+      status: 'ok',
+      version: config.version,
+    };
+    res.json(payload);
+  });
+
+  // Unknown API route handler
+  app.use('/api', (_req: Request, res: Response) => {
+    res.status(404).json({ error: 'Not found' });
+  });
+
+  // Serve built React SPA in production when dist exists
+  if (fs.existsSync(config.clientDistDir)) {
+    app.use(express.static(config.clientDistDir));
+    app.get('*', (_req: Request, res: Response) => {
+      res.sendFile(path.join(config.clientDistDir, 'index.html'));
+    });
+  }
+
+  // Generic error handler (never expose stack traces to clients)
+  app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    logger.error('Unhandled request error', {
+      message: err instanceof Error ? err.message : String(err),
+    });
+    res.status(500).json({ error: 'Internal server error' });
+  });
+
+  return { app, storage };
+}

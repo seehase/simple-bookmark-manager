@@ -1,0 +1,7 @@
+<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="Full Stack (Dev)" type="CompoundRunConfigurationType">
+    <toRun name="Backend (Dev)" type="js.build_tools.npm" />
+    <toRun name="Frontend (Dev)" type="js.build_tools.npm" />
+    <method v="2" />
+  </configuration>
+</component>
