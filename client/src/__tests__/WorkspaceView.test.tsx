@@ -294,4 +294,70 @@ describe('WorkspaceView', () => {
     Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
     document.dispatchEvent(new Event('visibilitychange'));
   });
+
+  it('supports keyboard navigation (/, arrows, Enter, Esc), bookmarklet capture, and Fetch Title', async () => {
+    const ws = makeWorkspace();
+    const fetchMock = mockWorkspaceFetch(ws);
+    const origImpl = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.startsWith('/api/metadata?')) {
+        return new Response(JSON.stringify({ title: 'Fetched Page Title' }), { status: 200 });
+      }
+      return origImpl(input, init);
+    });
+    const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
+
+    // Simulate bookmarklet query params
+    window.history.replaceState({}, '', '/?addUrl=https://example.com&addTitle=Example');
+
+    render(
+      <WorkspaceView
+        user={USER}
+        backendVersion="0.1.0"
+        onThemeChange={vi.fn()}
+        onLogout={vi.fn()}
+      />,
+    );
+
+    // Bookmarklet auto-opens Add Bookmark modal pre-filled
+    await waitFor(() => {
+      expect((screen.getByLabelText(/^URL$/i) as HTMLInputElement).value).toBe(
+        'https://example.com',
+      );
+      expect((screen.getByLabelText(/^Title$/i) as HTMLInputElement).value).toBe('Example');
+    });
+
+    // Click Fetch Title button
+    fireEvent.click(screen.getByRole('button', { name: /Fetch Title/i }));
+    await waitFor(() => {
+      expect((screen.getByLabelText(/^Title$/i) as HTMLInputElement).value).toBe(
+        'Fetched Page Title',
+      );
+    });
+
+    // Escape closes modal
+    fireEvent.keyDown(window, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    // '/' focuses search, typing filters, ArrowDown + Enter opens highlighted bookmark
+    fireEvent.keyDown(window, { key: '/' });
+    const searchInput = screen.getByLabelText(/Search bookmarks or web/i);
+    expect(document.activeElement).toBe(searchInput);
+
+    fireEvent.change(searchInput, { target: { value: 'MDN' } });
+    fireEvent.keyDown(window, { key: 'ArrowDown' });
+    fireEvent.keyDown(window, { key: 'ArrowUp' });
+    fireEvent.keyDown(window, { key: 'ArrowDown' });
+    fireEvent.submit(searchInput.closest('form')!);
+    expect(openSpy).toHaveBeenCalledWith(
+      'https://developer.mozilla.org',
+      '_blank',
+      'noopener,noreferrer',
+    );
+
+    // Escape clears search
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect((searchInput as HTMLInputElement).value).toBe('');
+  });
 });
