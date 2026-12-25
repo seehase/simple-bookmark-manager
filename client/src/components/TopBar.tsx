@@ -36,6 +36,7 @@ import type { SettingsTab } from './Modals';
 
 interface TopBarProps {
   username: string;
+  isAdmin?: boolean;
   config: UserConfig;
   activeBoard: Board;
   searchQuery: string;
@@ -136,6 +137,7 @@ function SortableQuickLinkPill({
 
 export function TopBar({
   username,
+  isAdmin = false,
   config,
   activeBoard,
   searchQuery,
@@ -404,18 +406,20 @@ export function TopBar({
                   <Settings className="w-3.5 h-3.5 text-slate-400" />
                   Settings
                 </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    onRefreshIconCache();
-                  }}
-                  className="w-full flex items-center gap-2 px-3 py-2 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-                >
-                  <RefreshCw className="w-3.5 h-3.5 text-slate-400" />
-                  Refresh Icon Cache
-                </button>
+                {isAdmin && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      onRefreshIconCache();
+                    }}
+                    className="w-full flex items-center gap-2 px-3 py-2 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5 text-slate-400" />
+                    Refresh Icon Cache
+                  </button>
+                )}
                 <button
                   type="button"
                   role="menuitem"

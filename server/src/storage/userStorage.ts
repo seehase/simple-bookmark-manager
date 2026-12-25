@@ -248,6 +248,20 @@ export class UserStorageService {
     }
   }
 
+  async countUserIcons(userId: string): Promise<number> {
+    this.assertUuid(userId, 'userId');
+    const dir = this.resolveInsideRoot('users', userId, 'icons');
+    try {
+      const files = await fs.readdir(dir);
+      return files.filter((f) => f.endsWith('.bin')).length;
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
+        return 0;
+      }
+      throw err;
+    }
+  }
+
   async readUserConfig(userId: string): Promise<UserConfig | null> {
     const raw = await this.readJsonOrNull<unknown>(this.userConfigPath(userId));
     if (!raw) return null;

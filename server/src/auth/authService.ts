@@ -101,28 +101,30 @@ export class AuthService {
         throw new AuthError('Bootstrap invite is only available on an empty instance', 403);
       }
 
-      const now = Date.now();
-      const invites = await this.storage.readInvites();
-      const existingActive = invites.find((i) => i.isBootstrap && !i.usedAt && i.expiresAt > now);
-      if (existingActive) {
-        throw new AuthError('An initial bootstrap invite code has already been generated', 403);
-      }
+      return this.storage.withLock('global:invites', async () => {
+        const now = Date.now();
+        const invites = await this.storage.readInvites();
+        const existingActive = invites.find((i) => i.isBootstrap && !i.usedAt && i.expiresAt > now);
+        if (existingActive) {
+          throw new AuthError('An initial bootstrap invite code has already been generated', 403);
+        }
 
-      const inviteCode = generateInviteCode();
-      const expiresAt = now + this.config.inviteExpiryDays * 24 * 60 * 60 * 1000;
-      const stored: StoredInvite = {
-        id: crypto.randomUUID(),
-        codeHash: hashToken(inviteCode),
-        codePreview: `${inviteCode.slice(0, 6)}...${inviteCode.slice(-4)}`,
-        createdBy: 'bootstrap',
-        createdAt: new Date(now).toISOString(),
-        expiresAt,
-        isBootstrap: true,
-      };
-      invites.push(stored);
-      await this.storage.writeInvites(invites);
+        const inviteCode = generateInviteCode();
+        const expiresAt = now + this.config.inviteExpiryDays * 24 * 60 * 60 * 1000;
+        const stored: StoredInvite = {
+          id: crypto.randomUUID(),
+          codeHash: hashToken(inviteCode),
+          codePreview: `${inviteCode.slice(0, 6)}...${inviteCode.slice(-4)}`,
+          createdBy: 'bootstrap',
+          createdAt: new Date(now).toISOString(),
+          expiresAt,
+          isBootstrap: true,
+        };
+        invites.push(stored);
+        await this.storage.writeInvites(invites);
 
-      return { inviteCode, invite: toInviteSummary(stored, now) };
+        return { inviteCode, invite: toInviteSummary(stored, now) };
+      });
     });
   }
 
@@ -180,66 +182,68 @@ export class AuthService {
   ): Promise<{ user: UserPublic; token: string }> {
     const normalized = username.trim().toLowerCase();
 
-    const createdUser = await this.storage.withLock('global:users', async () => {
-      const users = await this.storage.readUsers();
+    const createdUser = await this.storage.withLock('global:users', async () =>
+      this.storage.withLock('global:invites', async () => {
+        const users = await this.storage.readUsers();
 
-      if (users.some((u) => u.username.toLowerCase() === normalized)) {
-        throw new AuthError('Username is already taken', 409);
-      }
-
-      let matchedInviteIdx = -1;
-      let invites: StoredInvite[] = [];
-      const now = Date.now();
-
-      if (this.config.registrationMode === 'invite') {
-        const trimmedCode = (inviteCode ?? '').trim();
-        if (!trimmedCode) {
-          throw new AuthError('An invite code is required to create an account', 403);
+        if (users.some((u) => u.username.toLowerCase() === normalized)) {
+          throw new AuthError('Username is already taken', 409);
         }
-        invites = await this.storage.readInvites();
-        const codeHash = hashToken(trimmedCode);
-        matchedInviteIdx = invites.findIndex((inv) => inv.codeHash === codeHash);
-        if (matchedInviteIdx === -1) {
-          throw new AuthError('Invalid invite code', 403);
+
+        let matchedInviteIdx = -1;
+        let invites: StoredInvite[] = [];
+        const now = Date.now();
+
+        if (this.config.registrationMode === 'invite') {
+          const trimmedCode = (inviteCode ?? '').trim();
+          if (!trimmedCode) {
+            throw new AuthError('An invite code is required to create an account', 403);
+          }
+          invites = await this.storage.readInvites();
+          const codeHash = hashToken(trimmedCode);
+          matchedInviteIdx = invites.findIndex((inv) => inv.codeHash === codeHash);
+          if (matchedInviteIdx === -1) {
+            throw new AuthError('Invalid invite code', 403);
+          }
+          const matched = invites[matchedInviteIdx];
+          if (matched.usedAt) {
+            throw new AuthError('Invite code has already been used', 403);
+          }
+          if (matched.expiresAt <= now) {
+            throw new AuthError('Invite code has expired', 403);
+          }
         }
-        const matched = invites[matchedInviteIdx];
-        if (matched.usedAt) {
-          throw new AuthError('Invite code has already been used', 403);
-        }
-        if (matched.expiresAt <= now) {
-          throw new AuthError('Invite code has expired', 403);
-        }
-      }
 
-      const passwordHash = await argon2.hash(password, {
-        type: argon2.argon2id,
-        memoryCost: 19456,
-        timeCost: 2,
-        parallelism: 1,
-      });
+        const passwordHash = await argon2.hash(password, {
+          type: argon2.argon2id,
+          memoryCost: 19456,
+          timeCost: 2,
+          parallelism: 1,
+        });
 
-      const newUser: StoredUser = {
-        id: crypto.randomUUID(),
-        username: username.trim(),
-        passwordHash,
-        role: users.length === 0 ? 'admin' : 'user',
-        createdAt: new Date(now).toISOString(),
-      };
-
-      users.push(newUser);
-      await this.storage.writeUsers(users);
-
-      if (matchedInviteIdx !== -1) {
-        invites[matchedInviteIdx] = {
-          ...invites[matchedInviteIdx],
-          usedAt: new Date(now).toISOString(),
-          usedBy: newUser.username,
+        const newUser: StoredUser = {
+          id: crypto.randomUUID(),
+          username: username.trim(),
+          passwordHash,
+          role: users.length === 0 ? 'admin' : 'user',
+          createdAt: new Date(now).toISOString(),
         };
-        await this.storage.writeInvites(invites);
-      }
 
-      return newUser;
-    });
+        users.push(newUser);
+        await this.storage.writeUsers(users);
+
+        if (matchedInviteIdx !== -1) {
+          invites[matchedInviteIdx] = {
+            ...invites[matchedInviteIdx],
+            usedAt: new Date(now).toISOString(),
+            usedBy: newUser.username,
+          };
+          await this.storage.writeInvites(invites);
+        }
+
+        return newUser;
+      }),
+    );
 
     await this.storage.withLock(`user:${createdUser.id}`, async () => {
       await this.storage.seedStarterWorkspace(createdUser.id);

@@ -109,9 +109,11 @@ describe('Tools API (Favicon SSRF, Metadata, Import/Export)', () => {
     expect(aliceFetch.headers['content-type']).toContain('image/png');
     expect(aliceFetch.headers['x-content-type-options']).toBe('nosniff');
 
-    // Bob cannot access Alice's private uploaded icon
+    // Bob (non-admin) cannot access Alice's private uploaded icon or clear global favicon cache
     const bobFetch = await bob.get(`/api/user-icons/${iconId}`);
     expect(bobFetch.status).toBe(404);
+    const csrfB = (await bob.get('/api/auth/csrf')).body.csrfToken as string;
+    expect((await bob.post('/api/favicon/refresh').set('X-CSRF-Token', csrfB)).status).toBe(403);
 
     // Invalid UUID rejected
     expect((await alice.get('/api/user-icons/not-a-uuid')).status).toBe(400);

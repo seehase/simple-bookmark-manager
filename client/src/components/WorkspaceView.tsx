@@ -662,6 +662,7 @@ export function WorkspaceView({
         onRefreshIconCache={() => void handleRefreshIconCache()}
         onOpenAbout={() => setModal({ kind: 'about' })}
         onLogout={onLogout}
+        isAdmin={user.role === 'admin'}
         faviconVersion={faviconVersion}
       />
 

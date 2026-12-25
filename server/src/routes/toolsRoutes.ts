@@ -22,7 +22,8 @@ import {
 import { FaviconCacheService, buildMonogramSvg } from '../services/faviconCache.js';
 
 const DOMAIN_REGEX = /^[a-zA-Z0-9.-]{1,253}$/;
-const MAX_UPLOAD_ICON_BYTES = 512 * 1024; // 512 KB
+const MAX_UPLOAD_ICON_BYTES = 512 * 1024;
+const MAX_USER_UPLOADED_ICONS = 200; // 512 KB
 
 const uploadIconSchema = z.object({
   dataBase64: z.string().min(8).max(750_000),
@@ -281,8 +282,12 @@ export function createToolsRouter(
 
   router.use(requireAuth);
 
-  // POST /api/favicon/refresh — clears global favicon cache on demand
-  router.post('/favicon/refresh', async (_req: AuthenticatedRequest, res: Response) => {
+  // POST /api/favicon/refresh — clears global favicon cache on demand (admin only)
+  router.post('/favicon/refresh', async (req: AuthenticatedRequest, res: Response) => {
+    if (req.user?.role !== 'admin') {
+      res.status(403).json({ error: 'Admin privileges required to refresh the global icon cache' });
+      return;
+    }
     const result = await faviconCache.clearCache();
     res.json(result);
   });
@@ -313,9 +318,20 @@ export function createToolsRouter(
 
     const userId = req.user!.id;
     const iconId = crypto.randomUUID();
-    await storage.withLock(`user:${userId}`, () =>
-      storage.writeUserIcon(userId, iconId, buffer, mime),
-    );
+    const saved = await storage.withLock(`user:${userId}`, async () => {
+      const existingCount = await storage.countUserIcons(userId);
+      if (existingCount >= MAX_USER_UPLOADED_ICONS) {
+        return false;
+      }
+      await storage.writeUserIcon(userId, iconId, buffer, mime);
+      return true;
+    });
+    if (!saved) {
+      res
+        .status(400)
+        .json({ error: `Uploaded icon limit reached (${MAX_USER_UPLOADED_ICONS} max per user)` });
+      return;
+    }
     res.status(201).json({ iconId, mime });
   });
 
