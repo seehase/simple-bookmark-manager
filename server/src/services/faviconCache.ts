@@ -56,7 +56,8 @@ const MONOGRAM_PALETTE = [
  * Strictly allows only a single uppercase ASCII alphanumeric or '?' character.
  */
 export function buildMonogramSvg(domain: string, rawLabel?: string): { svg: Buffer; etag: string } {
-  const candidate = (rawLabel?.trim() || domain.replace(/^www\./i, '').trim())[0] ?? '?';
+  const source = rawLabel?.trim() || domain.replace(/^www\./i, '').trim();
+  const candidate = Array.from(source)[0] ?? '?';
   const char = /[a-zA-Z0-9]/.test(candidate) ? candidate.toUpperCase() : '?';
   let hash = 0;
   for (let i = 0; i < domain.length; i += 1) {

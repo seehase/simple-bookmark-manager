@@ -60,4 +60,15 @@ describe('ItemIcon', () => {
     expect(container.querySelector('img')).toBeNull();
     expect(container.textContent).toBe('R');
   });
+
+  it('handles emoji-prefixed titles (UTF-16 surrogate pairs) without throwing URIError', () => {
+    const { container } = render(
+      <ItemIcon title="🚀 Launchpad" url="https://launchpad.example.com" />,
+    );
+    const img = container.querySelector('img');
+    expect(img).toBeTruthy();
+    expect(img?.getAttribute('src')).toBe(
+      `/api/favicon?domain=launchpad.example.com&label=${encodeURIComponent('🚀')}`,
+    );
+  });
 });

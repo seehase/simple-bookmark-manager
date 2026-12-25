@@ -98,6 +98,21 @@ function getDomain(url?: string): string | null {
   }
 }
 
+function firstChar(text?: string | null): string | undefined {
+  if (!text) return undefined;
+  const trimmed = text.trim();
+  if (!trimmed) return undefined;
+  return Array.from(trimmed)[0];
+}
+
+function safeEncode(value: string): string {
+  try {
+    return encodeURIComponent(value);
+  } catch {
+    return '';
+  }
+}
+
 export function ItemIcon({ icon, title, url, size = 16, color, cacheVersion = 0 }: ItemIconProps) {
   const [imgFailed, setImgFailed] = useState(false);
 
@@ -159,12 +174,12 @@ export function ItemIcon({ icon, title, url, size = 16, color, cacheVersion = 0 
   }
 
   const domain = getDomain(url);
-  const labelChar = (title.trim()[0] ?? domain?.[0] ?? '?').toUpperCase();
+  const labelChar = (firstChar(title) ?? firstChar(domain) ?? '?').toUpperCase();
   if (domain && !isLocalOrPrivateHost(domain) && !imgFailed) {
     const versionParam = cacheVersion > 0 ? `&v=${cacheVersion}` : '';
     return (
       <img
-        src={`/api/favicon?domain=${encodeURIComponent(domain)}&label=${encodeURIComponent(labelChar)}${versionParam}`}
+        src={`/api/favicon?domain=${safeEncode(domain)}&label=${safeEncode(labelChar)}${versionParam}`}
         alt=""
         width={size}
         height={size}
