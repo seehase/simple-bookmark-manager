@@ -2,20 +2,25 @@
 
 A fast, self-hosted visual bookmark manager and start page built with **Node.js, Express, React, TypeScript, Tailwind CSS, and `@dnd-kit`**. Organize links into multi-board, column-stacked lists with drag-and-drop, quick links, instant search, favicons/emojis/icons, and simple per-user JSON persistence on a mounted Docker volume.
 
+![SBM Screenshot](docs/img/example.png)
+
 ## Features
 
-- **Multi-Board Tabs**: Separate workspaces (e.g., *Home*, *Work*, *Homelab*) in the top bar.
+- **Multi-Board Tabs**: Separate workspaces (e.g., *Home*, *Work*, *Homelab*) in the top bar with drag-and-drop tab reordering and **Move / Copy List** across boards.
 - **True Column-Stacked Responsive Layout**: Lists stack tightly in 1–6 configurable columns on desktop and collapse cleanly on tablet and mobile.
 - **Full Drag & Drop**:
-  - Reorder bookmarks within a list.
-  - Move bookmarks between any two lists (including empty lists).
-  - Drag lists within and across columns.
+  - Reorder board tabs horizontally.
+  - Reorder bookmarks within a list and move them between any two lists (including empty lists).
+  - Drag lists within and across columns (including empty columns).
   - Reorder Quick Links horizontally.
+  - Drag deleted bookmarks and lists directly out of the **Trash Drawer** back onto any list or column.
+- **Safe Delete Confirmation & Trash**: Deleting a board or list prompts for confirmation; deleted bookmarks, lists, and boards are archived to per-user **Trash** (accessible from the top bar with a live badge) for one-click or drag-and-drop restore.
 - **Quick Links & Unified Search**: Editable quick-link strip plus live bookmark filtering with keyboard navigation (`/`, `↑`, `↓`, `Enter`, `Esc`) and configurable web search fallback.
-- **Icons & Safe Metadata**: Auto-cached favicons (SSRF-protected), custom emojis, allow-listed Lucide icons, monogram fallbacks for LAN/intranet links, and one-click page title lookup.
-- **One-Click Bookmarklet & Import/Export**: Save pages from any browser without an extension; import/export JSON backups and Netscape HTML bookmarks.
-- **Multi-Device Sync & Undo**: Simple folder-per-user JSON persistence, automatic `visibilitychange` + `ETag`/`304` refresh across devices, and 5-second Undo toasts on deletes.
-- **PWA Ready**: Includes `manifest.json` for mobile "Add to Home Screen".
+- **Icons & Safe Metadata**: Global host-keyed favicon cache (SSRF-protected, with cached monogram SVGs for intranet/missing icons and admin cache refresh), per-user alternative icon URLs and private icon uploads, custom emojis, allow-listed Lucide icons, and one-click page title lookup.
+- **Invite-Only Registration & Multi-User Isolation**: Defaults to `REGISTRATION_MODE=invite` with a one-time empty-instance bootstrap invite and expiring user-generated invite codes.
+- **One-Click Bookmarklet & Import/Export**: Save pages from any browser without an extension; import/export JSON backups and multi-board / Chrome Netscape HTML bookmarks.
+- **Multi-Device Sync & Undo**: Simple folder-per-user JSON persistence, automatic `visibilitychange` + `ETag`/`304` refresh across devices, and 5-second Undo toasts.
+- **PWA Ready**: Includes `manifest.json` for mobile and desktop "Install App" support.
 
 ## How to Run (Run It Now)
 
