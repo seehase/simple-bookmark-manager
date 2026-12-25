@@ -1,9 +1,11 @@
 import type {
+  AuthConfigResponse,
   Board,
   BookmarkItem,
   BookmarkList,
   HealthResponse,
   IconConfig,
+  InviteSummary,
   UserConfig,
   UserPublic,
   WorkspacePayload,
@@ -94,6 +96,27 @@ export const authApi = {
   health(): Promise<HealthResponse> {
     return apiFetch<HealthResponse>('/api/health');
   },
+  config(): Promise<AuthConfigResponse> {
+    return apiFetch<AuthConfigResponse>('/api/auth/config');
+  },
+  createBootstrapInvite(): Promise<{ inviteCode: string; invite: InviteSummary }> {
+    return apiFetch<{ inviteCode: string; invite: InviteSummary }>('/api/auth/bootstrap-invite', {
+      method: 'POST',
+    });
+  },
+  listInvites(): Promise<{ invites: InviteSummary[] }> {
+    return apiFetch<{ invites: InviteSummary[] }>('/api/auth/invites');
+  },
+  createInvite(): Promise<{ inviteCode: string; invite: InviteSummary }> {
+    return apiFetch<{ inviteCode: string; invite: InviteSummary }>('/api/auth/invites', {
+      method: 'POST',
+    });
+  },
+  revokeInvite(inviteId: string): Promise<{ ok: boolean }> {
+    return apiFetch<{ ok: boolean }>(`/api/auth/invites/${inviteId}`, {
+      method: 'DELETE',
+    });
+  },
   me(): Promise<{ user: UserPublic }> {
     return apiFetch<{ user: UserPublic }>('/api/auth/me');
   },
@@ -105,10 +128,14 @@ export const authApi = {
     clearCsrfToken();
     return result;
   },
-  async register(username: string, password: string): Promise<{ user: UserPublic }> {
+  async register(
+    username: string,
+    password: string,
+    inviteCode?: string,
+  ): Promise<{ user: UserPublic }> {
     const result = await apiFetch<{ user: UserPublic }>('/api/auth/register', {
       method: 'POST',
-      body: JSON.stringify({ username, password }),
+      body: JSON.stringify({ username, password, inviteCode }),
     });
     clearCsrfToken();
     return result;

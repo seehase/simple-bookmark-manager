@@ -3,10 +3,11 @@ import os from 'node:os';
 import path from 'node:path';
 import request from 'supertest';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { RegistrationMode } from '@sbm/shared';
 import { createApp } from '../app.js';
 import { loadConfig } from '../config.js';
 
-describe('Authentication & Session API', () => {
+describe('Authentication, Sessions & Invite Mode API', () => {
   let tmpDir: string;
 
   beforeEach(async () => {
@@ -17,19 +18,19 @@ describe('Authentication & Session API', () => {
     await fs.rm(tmpDir, { recursive: true, force: true });
   });
 
-  async function setupApp(allowRegistration: 'true' | 'false' | 'first-only' = 'true') {
+  async function setupApp(registrationMode: RegistrationMode = 'open', inviteExpiryDays = 7) {
     const config = loadConfig({
       nodeEnv: 'test',
       host: '127.0.0.1',
       dataDir: tmpDir,
-      allowRegistration,
+      registrationMode,
+      inviteExpiryDays,
     });
-    const { app } = await createApp(config);
-    return app;
+    return createApp(config);
   }
 
   it('rejects mutations without a valid CSRF token', async () => {
-    const app = await setupApp();
+    const { app } = await setupApp('open');
     const res = await request(app)
       .post('/api/auth/register')
       .send({ username: 'alice', password: 'strong-password-123' });
@@ -37,15 +38,16 @@ describe('Authentication & Session API', () => {
     expect(res.body.error).toMatch(/CSRF/i);
   });
 
-  it('registers first user as admin, sets HttpOnly cookie, accesses /me, logs out, and invalidates sessions', async () => {
-    const app = await setupApp();
+  it('registers first user as admin in open mode, sets HttpOnly cookie, accesses /me, and logs out', async () => {
+    const { app } = await setupApp('open');
     const agent = request.agent(app);
 
-    const csrfRes = await agent.get('/api/auth/csrf');
-    expect(csrfRes.status).toBe(200);
-    const csrfToken = csrfRes.body.csrfToken as string;
-    expect(csrfToken.length).toBeGreaterThanOrEqual(32);
+    const cfgRes = await agent.get('/api/auth/config');
+    expect(cfgRes.status).toBe(200);
+    expect(cfgRes.body.registrationMode).toBe('open');
+    expect(cfgRes.body.needsBootstrap).toBe(true);
 
+    const csrfToken = (await agent.get('/api/auth/csrf')).body.csrfToken as string;
     const regRes = await agent
       .post('/api/auth/register')
       .set('X-CSRF-Token', csrfToken)
@@ -63,7 +65,6 @@ describe('Authentication & Session API', () => {
     expect(meRes.status).toBe(200);
     expect(meRes.body.user.username).toBe('alice');
 
-    // Refresh CSRF after register rotated it
     const csrf2 = (await agent.get('/api/auth/csrf')).body.csrfToken as string;
     const logoutRes = await agent.post('/api/auth/logout').set('X-CSRF-Token', csrf2);
     expect(logoutRes.status).toBe(200);
@@ -73,7 +74,7 @@ describe('Authentication & Session API', () => {
   });
 
   it('rejects duplicate usernames, weak passwords, and invalid credentials', async () => {
-    const app = await setupApp();
+    const { app } = await setupApp('open');
     const agent = request.agent(app);
     const csrf = (await agent.get('/api/auth/csrf')).body.csrfToken as string;
 
@@ -116,31 +117,120 @@ describe('Authentication & Session API', () => {
     expect(loginRes.body.user.username).toBe('bob');
   });
 
-  it('enforces ALLOW_REGISTRATION=first-only and false', async () => {
-    const appFirstOnly = await setupApp('first-only');
-    const agent = request.agent(appFirstOnly);
+  it('enforces invite mode with one-time bootstrap invite, single-use invites, expiry, and revocation', async () => {
+    const { app, storage } = await setupApp('invite', 7);
+    const agent = request.agent(app);
     const csrf1 = (await agent.get('/api/auth/csrf')).body.csrfToken as string;
 
-    const first = await agent
+    // Empty instance reports invite mode + needsBootstrap=true
+    const cfg1 = await agent.get('/api/auth/config');
+    expect(cfg1.body.registrationMode).toBe('invite');
+    expect(cfg1.body.needsBootstrap).toBe(true);
+    expect(cfg1.body.bootstrapInviteIssued).toBe(false);
+
+    // Registration without invite code is rejected
+    const noCode = await agent
       .post('/api/auth/register')
       .set('X-CSRF-Token', csrf1)
       .send({ username: 'owner', password: 'owner-password-123' });
-    expect(first.status).toBe(201);
+    expect(noCode.status).toBe(403);
 
+    // Generate ONE initial bootstrap invite on empty /data
+    const boot1 = await agent.post('/api/auth/bootstrap-invite').set('X-CSRF-Token', csrf1);
+    expect(boot1.status).toBe(201);
+    const bootCode = boot1.body.inviteCode as string;
+    expect(bootCode.length).toBeGreaterThanOrEqual(20);
+
+    // Second bootstrap invite call is rejected
+    const boot2 = await agent.post('/api/auth/bootstrap-invite').set('X-CSRF-Token', csrf1);
+    expect(boot2.status).toBe(403);
+
+    // Invalid invite code is rejected
+    const badCode = await agent
+      .post('/api/auth/register')
+      .set('X-CSRF-Token', csrf1)
+      .send({ username: 'owner', password: 'owner-password-123', inviteCode: 'wrong-code' });
+    expect(badCode.status).toBe(403);
+
+    // Register first admin with bootstrap invite code
+    const regOwner = await agent
+      .post('/api/auth/register')
+      .set('X-CSRF-Token', csrf1)
+      .send({ username: 'owner', password: 'owner-password-123', inviteCode: bootCode });
+    expect(regOwner.status).toBe(201);
+    expect(regOwner.body.user.role).toBe('admin');
+
+    // Reusing the same bootstrap invite code is rejected
     const csrf2 = (await agent.get('/api/auth/csrf')).body.csrfToken as string;
-    const second = await agent
+    const replay = await agent
       .post('/api/auth/register')
       .set('X-CSRF-Token', csrf2)
-      .send({ username: 'intruder', password: 'intruder-password-123' });
-    expect(second.status).toBe(403);
+      .send({ username: 'second', password: 'second-password-123', inviteCode: bootCode });
+    expect(replay.status).toBe(403);
 
-    const appDisabled = await setupApp('false');
-    const agent2 = request.agent(appDisabled);
-    const csrf3 = (await agent2.get('/api/auth/csrf')).body.csrfToken as string;
-    const blocked = await agent2
+    // Bootstrap endpoint is permanently closed once a user exists
+    const bootAfter = await agent.post('/api/auth/bootstrap-invite').set('X-CSRF-Token', csrf2);
+    expect(bootAfter.status).toBe(403);
+
+    // Registered user creates a new invite code
+    const createInv = await agent.post('/api/auth/invites').set('X-CSRF-Token', csrf2);
+    expect(createInv.status).toBe(201);
+    const userInviteCode = createInv.body.inviteCode as string;
+    const userInviteId = createInv.body.invite.id as string;
+
+    // List invites shows both bootstrap (used) and new (active)
+    const listInv = await agent.get('/api/auth/invites');
+    expect(listInv.status).toBe(200);
+    expect(listInv.body.invites).toHaveLength(2);
+
+    // Second user registers with the new invite code
+    const agent2 = request.agent(app);
+    const csrfUser2 = (await agent2.get('/api/auth/csrf')).body.csrfToken as string;
+    const regUser2 = await agent2
       .post('/api/auth/register')
-      .set('X-CSRF-Token', csrf3)
-      .send({ username: 'anyone', password: 'anyone-password-123' });
-    expect(blocked.status).toBe(403);
+      .set('X-CSRF-Token', csrfUser2)
+      .send({ username: 'guest', password: 'guest-password-123', inviteCode: userInviteCode });
+    expect(regUser2.status).toBe(201);
+    expect(regUser2.body.user.role).toBe('user');
+
+    // Expired invite code is rejected
+    const expInv = await agent.post('/api/auth/invites').set('X-CSRF-Token', csrf2);
+    const expCode = expInv.body.inviteCode as string;
+    const expId = expInv.body.invite.id as string;
+    const allInvites = await storage.readInvites();
+    const expRecord = allInvites.find((i) => i.id === expId)!;
+    expRecord.expiresAt = Date.now() - 1000;
+    await storage.writeInvites(allInvites);
+
+    const csrfUser2Next = (await agent2.get('/api/auth/csrf')).body.csrfToken as string;
+    const regExpired = await agent2
+      .post('/api/auth/register')
+      .set('X-CSRF-Token', csrfUser2Next)
+      .send({ username: 'lateuser', password: 'late-password-123', inviteCode: expCode });
+    expect(regExpired.status).toBe(403);
+    expect(regExpired.body.error).toMatch(/expired/i);
+
+    // Revoke invite
+    const revokeRes = await agent
+      .delete(`/api/auth/invites/${userInviteId}`)
+      .set('X-CSRF-Token', csrf2);
+    expect(revokeRes.status).toBe(200);
+
+    const badRevoke = await agent.delete('/api/auth/invites/bad-id').set('X-CSRF-Token', csrf2);
+    expect(badRevoke.status).toBe(400);
+
+    const missingRevoke = await agent
+      .delete('/api/auth/invites/00000000-0000-4000-8000-000000000000')
+      .set('X-CSRF-Token', csrf2);
+    expect(missingRevoke.status).toBe(404);
+
+    // Non-admin user only sees their own invites and cannot revoke admin's invite
+    const guestList = await agent2.get('/api/auth/invites');
+    expect(guestList.status).toBe(200);
+    expect(guestList.body.invites).toHaveLength(0);
+    const guestRevokeOther = await agent2
+      .delete(`/api/auth/invites/${expId}`)
+      .set('X-CSRF-Token', csrfUser2Next);
+    expect(guestRevokeOther.status).toBe(404);
   });
 });

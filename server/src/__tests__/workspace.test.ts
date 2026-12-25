@@ -31,7 +31,12 @@ describe('Workspace, Boards & Lists API', () => {
   }
 
   it('loads workspace with ETag/304 and enforces per-user isolation', async () => {
-    const config = loadConfig({ nodeEnv: 'test', host: '127.0.0.1', dataDir: tmpDir });
+    const config = loadConfig({
+      nodeEnv: 'test',
+      host: '127.0.0.1',
+      dataDir: tmpDir,
+      registrationMode: 'open',
+    });
     const { app } = await createApp(config);
 
     // Unauthenticated request rejected
@@ -72,7 +77,12 @@ describe('Workspace, Boards & Lists API', () => {
   });
 
   it('supports boards CRUD, column resizing, lists CRUD, and atomic cross-list move-item', async () => {
-    const config = loadConfig({ nodeEnv: 'test', host: '127.0.0.1', dataDir: tmpDir });
+    const config = loadConfig({
+      nodeEnv: 'test',
+      host: '127.0.0.1',
+      dataDir: tmpDir,
+      registrationMode: 'open',
+    });
     const { app } = await createApp(config);
     const { agent, csrf } = await createAuthenticatedAgent(app, 'alice');
 
@@ -153,7 +163,12 @@ describe('Workspace, Boards & Lists API', () => {
   });
 
   it('rejects path-traversal and invalid UUIDs in route params', async () => {
-    const config = loadConfig({ nodeEnv: 'test', host: '127.0.0.1', dataDir: tmpDir });
+    const config = loadConfig({
+      nodeEnv: 'test',
+      host: '127.0.0.1',
+      dataDir: tmpDir,
+      registrationMode: 'open',
+    });
     const { app } = await createApp(config);
     const { agent, csrf } = await createAuthenticatedAgent(app, 'alice');
 

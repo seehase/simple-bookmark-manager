@@ -26,6 +26,18 @@ export interface StoredSession {
   expiresAt: number;
 }
 
+export interface StoredInvite {
+  id: string;
+  codeHash: string;
+  codePreview: string;
+  createdBy: string;
+  createdAt: string;
+  expiresAt: number;
+  usedAt?: string;
+  usedBy?: string;
+  isBootstrap?: boolean;
+}
+
 export class PathSecurityError extends Error {
   constructor(message: string) {
     super(message);
@@ -157,6 +169,21 @@ export class UserStorageService {
 
   async writeSessions(sessions: StoredSession[]): Promise<void> {
     await this.writeJsonAtomic(this.sessionsFilePath(), sessions);
+  }
+
+  // --- Global Invites Store ---
+
+  private invitesFilePath(): string {
+    return this.resolveInsideRoot('invites.json');
+  }
+
+  async readInvites(): Promise<StoredInvite[]> {
+    const invites = await this.readJsonOrNull<StoredInvite[]>(this.invitesFilePath());
+    return invites ?? [];
+  }
+
+  async writeInvites(invites: StoredInvite[]): Promise<void> {
+    await this.writeJsonAtomic(this.invitesFilePath(), invites);
   }
 
   // --- Per-User Workspace Files ---

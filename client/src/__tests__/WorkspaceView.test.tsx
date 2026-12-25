@@ -90,6 +90,51 @@ function mockWorkspaceFetch(ws: WorkspacePayload) {
     if (url === '/api/auth/csrf') {
       return new Response(JSON.stringify({ csrfToken: 'c'.repeat(64) }), { status: 200 });
     }
+    if (url === '/api/auth/invites' && method === 'GET') {
+      return new Response(
+        JSON.stringify({
+          invites: [
+            {
+              id: '00000000-0000-4000-8000-000000000551',
+              codePreview: 'used01...1111',
+              createdBy: 'alice',
+              createdAt: new Date().toISOString(),
+              expiresAt: new Date(Date.now() + 86400000).toISOString(),
+              status: 'used',
+              usedBy: 'bob',
+            },
+            {
+              id: '00000000-0000-4000-8000-000000000552',
+              codePreview: 'exp002...2222',
+              createdBy: 'alice',
+              createdAt: new Date().toISOString(),
+              expiresAt: new Date(Date.now() - 86400000).toISOString(),
+              status: 'expired',
+            },
+          ],
+        }),
+        { status: 200 },
+      );
+    }
+    if (url === '/api/auth/invites' && method === 'POST') {
+      return new Response(
+        JSON.stringify({
+          inviteCode: 'new-invite-code-12345678',
+          invite: {
+            id: '00000000-0000-4000-8000-000000000555',
+            codePreview: 'new-in...5678',
+            createdBy: 'alice',
+            createdAt: new Date().toISOString(),
+            expiresAt: new Date(Date.now() + 86400000).toISOString(),
+            status: 'active',
+          },
+        }),
+        { status: 201 },
+      );
+    }
+    if (url.startsWith('/api/auth/invites/') && method === 'DELETE') {
+      return new Response(JSON.stringify({ ok: true }), { status: 200 });
+    }
     if (url === '/api/config' && method === 'PATCH') {
       const patch = JSON.parse(String(init?.body));
       ws.config = { ...ws.config, ...patch };
@@ -310,6 +355,21 @@ describe('WorkspaceView', () => {
     fireEvent.click(screen.getByLabelText(/User menu/i));
     fireEvent.click(screen.getByRole('menuitem', { name: /Import \/ Export/i }));
     expect(screen.getByText(/Export as HTML File/i)).toBeTruthy();
+
+    // Switch to Invites tab, create & revoke an invite
+    fireEvent.click(screen.getByRole('tab', { name: /^Invites$/i }));
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: /Create Invite/i })).toBeTruthy(),
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Create Invite/i }));
+    await waitFor(() =>
+      expect((screen.getByLabelText(/Generated invite code/i) as HTMLInputElement).value).toBe(
+        'new-invite-code-12345678',
+      ),
+    );
+    fireEvent.click(screen.getByRole('button', { name: /^Code$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^Link$/i }));
+    fireEvent.click(screen.getByLabelText(/Revoke invite new-in/i));
     fireEvent.click(screen.getByRole('button', { name: /^Close$/i }));
 
     // Visibility change triggers 304 check

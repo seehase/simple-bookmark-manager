@@ -41,6 +41,7 @@ import { TopBar } from './TopBar';
 import { BookmarkListCard } from './BookmarkListCard';
 import { BoardModal, BookmarkModal, ListModal, SettingsModal, type SettingsTab } from './Modals';
 import { UndoToast } from './UndoToast';
+import { InvitesPanel } from './InvitesPanel';
 
 function DroppableColumn({
   colIndex,
@@ -822,6 +823,7 @@ export function WorkspaceView({
             setImportStatus(null);
             setModal({ kind: 'none' });
           }}
+          invitesSection={<InvitesPanel />}
           importExportSection={
             <div className="space-y-4">
               <div>

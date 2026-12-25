@@ -190,3 +190,29 @@ export const passwordSchema = z
   .string()
   .min(8, 'Password must be at least 8 characters (12+ recommended)')
   .max(128, 'Password must be at most 128 characters');
+
+export type RegistrationMode = 'invite' | 'open';
+
+export const inviteCodeSchema = z
+  .string()
+  .trim()
+  .min(8, 'Invite code is required')
+  .max(128, 'Invalid invite code');
+
+export interface AuthConfigResponse {
+  registrationMode: RegistrationMode;
+  needsBootstrap: boolean;
+  bootstrapInviteIssued: boolean;
+  inviteExpiryDays: number;
+}
+
+export interface InviteSummary {
+  id: string;
+  codePreview: string;
+  createdBy: string;
+  createdAt: string;
+  expiresAt: string;
+  status: 'active' | 'used' | 'expired';
+  usedBy?: string;
+  usedAt?: string;
+}

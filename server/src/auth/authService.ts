@@ -1,8 +1,13 @@
 import crypto from 'node:crypto';
 import argon2 from 'argon2';
-import type { UserPublic } from '@sbm/shared';
+import type { AuthConfigResponse, InviteSummary, UserPublic } from '@sbm/shared';
 import type { AppConfig } from '../config.js';
-import type { StoredSession, StoredUser, UserStorageService } from '../storage/userStorage.js';
+import type {
+  StoredInvite,
+  StoredSession,
+  StoredUser,
+  UserStorageService,
+} from '../storage/userStorage.js';
 
 // TODO(security): Add optional OIDC/OAuth2 provider support (e.g. Authelia/Authentik) in a future release.
 // TODO(security): Add optional TOTP-based MFA to strengthen account authentication.
@@ -37,27 +42,173 @@ export function toPublicUser(user: StoredUser): UserPublic {
   };
 }
 
+function generateInviteCode(): string {
+  // 24 bytes of CSPRNG -> 32-char URL-safe base64url invite code
+  return crypto.randomBytes(24).toString('base64url');
+}
+
+function toInviteSummary(inv: StoredInvite, now: number): InviteSummary {
+  let status: InviteSummary['status'] = 'active';
+  if (inv.usedAt) {
+    status = 'used';
+  } else if (inv.expiresAt <= now) {
+    status = 'expired';
+  }
+  return {
+    id: inv.id,
+    codePreview: inv.codePreview,
+    createdBy: inv.createdBy,
+    createdAt: inv.createdAt,
+    expiresAt: new Date(inv.expiresAt).toISOString(),
+    status,
+    usedBy: inv.usedBy,
+    usedAt: inv.usedAt,
+  };
+}
+
 export class AuthService {
   constructor(
     private readonly storage: UserStorageService,
     private readonly config: AppConfig,
   ) {}
 
-  async register(username: string, password: string): Promise<{ user: UserPublic; token: string }> {
+  async getAuthConfig(): Promise<AuthConfigResponse> {
+    const [users, invites] = await Promise.all([
+      this.storage.readUsers(),
+      this.storage.readInvites(),
+    ]);
+    const now = Date.now();
+    const needsBootstrap = users.length === 0;
+    const bootstrapInviteIssued =
+      needsBootstrap && invites.some((i) => i.isBootstrap && !i.usedAt && i.expiresAt > now);
+
+    return {
+      registrationMode: this.config.registrationMode,
+      needsBootstrap,
+      bootstrapInviteIssued,
+      inviteExpiryDays: this.config.inviteExpiryDays,
+    };
+  }
+
+  /**
+   * Initial fallback on an empty data directory: allows creating ONE bootstrap invite
+   * token on first call so the initial admin account can be registered in invite mode.
+   */
+  async createBootstrapInvite(): Promise<{ inviteCode: string; invite: InviteSummary }> {
+    return this.storage.withLock('global:users', async () => {
+      const users = await this.storage.readUsers();
+      if (users.length > 0) {
+        throw new AuthError('Bootstrap invite is only available on an empty instance', 403);
+      }
+
+      const now = Date.now();
+      const invites = await this.storage.readInvites();
+      const existingActive = invites.find((i) => i.isBootstrap && !i.usedAt && i.expiresAt > now);
+      if (existingActive) {
+        throw new AuthError('An initial bootstrap invite code has already been generated', 403);
+      }
+
+      const inviteCode = generateInviteCode();
+      const expiresAt = now + this.config.inviteExpiryDays * 24 * 60 * 60 * 1000;
+      const stored: StoredInvite = {
+        id: crypto.randomUUID(),
+        codeHash: hashToken(inviteCode),
+        codePreview: `${inviteCode.slice(0, 6)}...${inviteCode.slice(-4)}`,
+        createdBy: 'bootstrap',
+        createdAt: new Date(now).toISOString(),
+        expiresAt,
+        isBootstrap: true,
+      };
+      invites.push(stored);
+      await this.storage.writeInvites(invites);
+
+      return { inviteCode, invite: toInviteSummary(stored, now) };
+    });
+  }
+
+  async createInvite(creator: UserPublic): Promise<{ inviteCode: string; invite: InviteSummary }> {
+    return this.storage.withLock('global:invites', async () => {
+      const now = Date.now();
+      const invites = await this.storage.readInvites();
+      const inviteCode = generateInviteCode();
+      const expiresAt = now + this.config.inviteExpiryDays * 24 * 60 * 60 * 1000;
+
+      const stored: StoredInvite = {
+        id: crypto.randomUUID(),
+        codeHash: hashToken(inviteCode),
+        codePreview: `${inviteCode.slice(0, 6)}...${inviteCode.slice(-4)}`,
+        createdBy: creator.username,
+        createdAt: new Date(now).toISOString(),
+        expiresAt,
+      };
+      invites.push(stored);
+      await this.storage.writeInvites(invites);
+
+      return { inviteCode, invite: toInviteSummary(stored, now) };
+    });
+  }
+
+  async listInvites(user: UserPublic): Promise<InviteSummary[]> {
+    const now = Date.now();
+    const invites = await this.storage.readInvites();
+    const visible =
+      user.role === 'admin' ? invites : invites.filter((i) => i.createdBy === user.username);
+    return visible
+      .map((inv) => toInviteSummary(inv, now))
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }
+
+  async revokeInvite(user: UserPublic, inviteId: string): Promise<boolean> {
+    return this.storage.withLock('global:invites', async () => {
+      const invites = await this.storage.readInvites();
+      const idx = invites.findIndex((i) => i.id === inviteId);
+      if (idx === -1) return false;
+      const target = invites[idx];
+      if (user.role !== 'admin' && target.createdBy !== user.username) {
+        return false;
+      }
+      invites.splice(idx, 1);
+      await this.storage.writeInvites(invites);
+      return true;
+    });
+  }
+
+  async register(
+    username: string,
+    password: string,
+    inviteCode?: string,
+  ): Promise<{ user: UserPublic; token: string }> {
     const normalized = username.trim().toLowerCase();
 
     const createdUser = await this.storage.withLock('global:users', async () => {
       const users = await this.storage.readUsers();
 
-      if (this.config.allowRegistration === 'false') {
-        throw new AuthError('Registration is disabled', 403);
-      }
-      if (this.config.allowRegistration === 'first-only' && users.length > 0) {
-        throw new AuthError('Registration is disabled', 403);
-      }
-
       if (users.some((u) => u.username.toLowerCase() === normalized)) {
         throw new AuthError('Username is already taken', 409);
+      }
+
+      let matchedInviteIdx = -1;
+      let invites: StoredInvite[] = [];
+      const now = Date.now();
+
+      if (this.config.registrationMode === 'invite') {
+        const trimmedCode = (inviteCode ?? '').trim();
+        if (!trimmedCode) {
+          throw new AuthError('An invite code is required to create an account', 403);
+        }
+        invites = await this.storage.readInvites();
+        const codeHash = hashToken(trimmedCode);
+        matchedInviteIdx = invites.findIndex((inv) => inv.codeHash === codeHash);
+        if (matchedInviteIdx === -1) {
+          throw new AuthError('Invalid invite code', 403);
+        }
+        const matched = invites[matchedInviteIdx];
+        if (matched.usedAt) {
+          throw new AuthError('Invite code has already been used', 403);
+        }
+        if (matched.expiresAt <= now) {
+          throw new AuthError('Invite code has expired', 403);
+        }
       }
 
       const passwordHash = await argon2.hash(password, {
@@ -72,11 +223,21 @@ export class AuthService {
         username: username.trim(),
         passwordHash,
         role: users.length === 0 ? 'admin' : 'user',
-        createdAt: new Date().toISOString(),
+        createdAt: new Date(now).toISOString(),
       };
 
       users.push(newUser);
       await this.storage.writeUsers(users);
+
+      if (matchedInviteIdx !== -1) {
+        invites[matchedInviteIdx] = {
+          ...invites[matchedInviteIdx],
+          usedAt: new Date(now).toISOString(),
+          usedBy: newUser.username,
+        };
+        await this.storage.writeInvites(invites);
+      }
+
       return newUser;
     });
 

@@ -21,8 +21,11 @@
 ## Getting Started
 
 1. Open SBM in your browser (`http://localhost:8333` with Docker Compose, or `http://localhost:5173` in local dev).
-2. Switch to **Create Account**, choose a username and a strong password (12+ characters recommended), and click **Create Account**.
+2. By default, SBM runs in **Invite mode** (`REGISTRATION_MODE=invite`) to prevent unauthorized signups:
+   - On a fresh, empty `/data` directory, click **Generate Initial Invite Code** on the **Create Account** tab to issue your one-time bootstrap invite code.
+   - Choose a username and a strong password (12+ characters recommended), and click **Create Account**.
 3. The first registered account is assigned the `admin` role and receives a starter board with sample lists and quick links.
+4. To invite other users later, open **User Menu → Invite Users**, click **Create Invite**, and share the generated code or link (expires after `INVITE_EXPIRY_DAYS`, default 7 days).
 
 ## Boards, Lists & Bookmarks
 

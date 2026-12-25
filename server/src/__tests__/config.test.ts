@@ -45,21 +45,24 @@ describe('Config & Logger', () => {
     expect(first.host).toBe('127.0.0.1');
     expect(first.port).toBe(3333);
 
-    process.env.ALLOW_REGISTRATION = 'false';
+    process.env.REGISTRATION_MODE = 'open';
+    process.env.INVITE_EXPIRY_DAYS = '14';
     process.env.COOKIE_SECURE = 'true';
     process.env.SESSION_SECRET = 'a'.repeat(64);
     try {
       const prodCfg = loadConfig({ nodeEnv: 'production', dataDir: tmpDir });
-      expect(prodCfg.allowRegistration).toBe('false');
+      expect(prodCfg.registrationMode).toBe('open');
+      expect(prodCfg.inviteExpiryDays).toBe(14);
       expect(prodCfg.cookieSecure).toBe(true);
       expect(prodCfg.sessionSecret).toBe('a'.repeat(64));
       expect(prodCfg.host).toBe('0.0.0.0');
 
-      process.env.ALLOW_REGISTRATION = 'first-only';
-      const firstOnlyCfg = loadConfig({ nodeEnv: 'test', dataDir: tmpDir });
-      expect(firstOnlyCfg.allowRegistration).toBe('first-only');
+      delete process.env.REGISTRATION_MODE;
+      const defaultCfg = loadConfig({ nodeEnv: 'test', dataDir: tmpDir });
+      expect(defaultCfg.registrationMode).toBe('invite');
     } finally {
-      delete process.env.ALLOW_REGISTRATION;
+      delete process.env.REGISTRATION_MODE;
+      delete process.env.INVITE_EXPIRY_DAYS;
       delete process.env.COOKIE_SECURE;
       delete process.env.SESSION_SECRET;
     }

@@ -1,6 +1,6 @@
-import { useState, type FormEvent } from 'react';
-import { Bookmark, Lock, User } from 'lucide-react';
-import type { UserPublic } from '@sbm/shared';
+import { useEffect, useState, type FormEvent } from 'react';
+import { Bookmark, KeyRound, Lock, Sparkles, User } from 'lucide-react';
+import type { AuthConfigResponse, UserPublic } from '@sbm/shared';
 import { ApiError, authApi } from '../api/client';
 import { getPasswordStrengthLabel } from '../utils/passwordStrength';
 
@@ -10,13 +10,55 @@ interface AuthViewProps {
 }
 
 export function AuthView({ onAuthenticated, backendVersion }: AuthViewProps) {
-  const [mode, setMode] = useState<'login' | 'register'>('login');
+  const initialInvite =
+    typeof window !== 'undefined'
+      ? (new URLSearchParams(window.location.search).get('invite') ?? '')
+      : '';
+
+  const [mode, setMode] = useState<'login' | 'register'>(initialInvite ? 'register' : 'login');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [inviteCode, setInviteCode] = useState(initialInvite);
+  const [authConfig, setAuthConfig] = useState<AuthConfigResponse | null>(null);
+  const [bootstrapping, setBootstrapping] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
+  useEffect(() => {
+    let active = true;
+    authApi
+      .config()
+      .then((cfg) => {
+        if (!active) return;
+        setAuthConfig(cfg);
+        if (cfg.needsBootstrap && !initialInvite) {
+          setMode('register');
+        }
+      })
+      .catch(() => {
+        // Ignore; server will validate on submit
+      });
+    return () => {
+      active = false;
+    };
+  }, [initialInvite]);
+
+  const isInviteMode = (authConfig?.registrationMode ?? 'invite') === 'invite';
   const strength = mode === 'register' ? getPasswordStrengthLabel(password) : null;
+
+  async function handleGenerateBootstrapInvite(): Promise<void> {
+    setError(null);
+    setBootstrapping(true);
+    try {
+      const res = await authApi.createBootstrapInvite();
+      setInviteCode(res.inviteCode);
+      setAuthConfig((prev) => (prev ? { ...prev, bootstrapInviteIssued: true } : prev));
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Unable to generate initial invite code.');
+    } finally {
+      setBootstrapping(false);
+    }
+  }
 
   async function handleSubmit(e: FormEvent): Promise<void> {
     e.preventDefault();
@@ -26,7 +68,10 @@ export function AuthView({ onAuthenticated, backendVersion }: AuthViewProps) {
       const result =
         mode === 'login'
           ? await authApi.login(username, password)
-          : await authApi.register(username, password);
+          : await authApi.register(username, password, isInviteMode ? inviteCode : undefined);
+      if (initialInvite && typeof window !== 'undefined') {
+        window.history.replaceState({}, '', window.location.pathname);
+      }
       onAuthenticated(result.user);
     } catch (err) {
       if (err instanceof ApiError) {
@@ -61,7 +106,7 @@ export function AuthView({ onAuthenticated, backendVersion }: AuthViewProps) {
               setMode('login');
               setError(null);
             }}
-            className={`flex-1 py-1.5 text-sm font-medium rounded-md transition-colors ${
+            className={`flex-1 py-1.5 text-sm font-medium rounded-md transition-colors cursor-pointer ${
               mode === 'login'
                 ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -77,7 +122,7 @@ export function AuthView({ onAuthenticated, backendVersion }: AuthViewProps) {
               setMode('register');
               setError(null);
             }}
-            className={`flex-1 py-1.5 text-sm font-medium rounded-md transition-colors ${
+            className={`flex-1 py-1.5 text-sm font-medium rounded-md transition-colors cursor-pointer ${
               mode === 'register'
                 ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -87,7 +132,52 @@ export function AuthView({ onAuthenticated, backendVersion }: AuthViewProps) {
           </button>
         </div>
 
+        {mode === 'register' &&
+          isInviteMode &&
+          authConfig?.needsBootstrap &&
+          !authConfig.bootstrapInviteIssued &&
+          !inviteCode && (
+            <div className="mb-4 rounded-xl border border-blue-200 dark:border-blue-900 bg-blue-50 dark:bg-blue-950/40 p-3.5 text-xs text-blue-900 dark:text-blue-200 space-y-2">
+              <p className="font-medium">First-time setup detected (empty data directory)</p>
+              <p className="text-blue-700 dark:text-blue-300">
+                Generate your one-time initial invite code to create the first admin account.
+              </p>
+              <button
+                type="button"
+                disabled={bootstrapping}
+                onClick={() => void handleGenerateBootstrapInvite()}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white px-3 py-1.5 text-xs font-semibold cursor-pointer"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                {bootstrapping ? 'Generating...' : 'Generate Initial Invite Code'}
+              </button>
+            </div>
+          )}
+
         <form onSubmit={handleSubmit} className="space-y-4">
+          {mode === 'register' && isInviteMode && (
+            <div>
+              <label
+                htmlFor="auth-invite"
+                className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1"
+              >
+                Invite Code
+              </label>
+              <div className="relative">
+                <KeyRound className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  id="auth-invite"
+                  type="text"
+                  required
+                  value={inviteCode}
+                  onChange={(e) => setInviteCode(e.target.value)}
+                  placeholder="Paste your invite code"
+                  className="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-blue-500"
+                />
+              </div>
+            </div>
+          )}
+
           <div>
             <label
               htmlFor="auth-username"

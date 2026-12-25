@@ -395,7 +395,7 @@ export function BoardModal({
   );
 }
 
-export type SettingsTab = 'appearance' | 'preferences' | 'import-export';
+export type SettingsTab = 'appearance' | 'preferences' | 'import-export' | 'invites';
 
 function FontSizeButtons({
   label,
@@ -444,6 +444,7 @@ export function SettingsModal({
   onSave,
   onClose,
   importExportSection,
+  invitesSection,
 }: {
   config: UserConfig;
   backendVersion: string;
@@ -451,6 +452,7 @@ export function SettingsModal({
   onSave: (patch: Partial<UserConfig>) => void;
   onClose: () => void;
   importExportSection?: ReactNode;
+  invitesSection?: ReactNode;
 }) {
   const [tab, setTab] = useState<SettingsTab>(initialTab);
   const [theme, setTheme] = useState(config.theme);
@@ -493,6 +495,7 @@ export function SettingsModal({
             { id: 'appearance', label: 'Appearance' },
             { id: 'preferences', label: 'Preferences' },
             { id: 'import-export', label: 'Import / Export' },
+            { id: 'invites', label: 'Invites' },
           ] as const
         ).map((t) => (
           <button
@@ -676,6 +679,7 @@ export function SettingsModal({
         )}
 
         {tab === 'import-export' && importExportSection}
+        {tab === 'invites' && invitesSection}
 
         <div className="pt-2 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between">
           <span className="text-xs text-slate-400">
@@ -687,9 +691,9 @@ export function SettingsModal({
               onClick={onClose}
               className="rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-1.5 text-sm cursor-pointer"
             >
-              {tab === 'import-export' ? 'Close' : 'Cancel'}
+              {tab === 'import-export' || tab === 'invites' ? 'Close' : 'Cancel'}
             </button>
-            {tab !== 'import-export' && (
+            {tab !== 'import-export' && tab !== 'invites' && (
               <button
                 type="submit"
                 className="rounded-lg bg-blue-600 hover:bg-blue-700 text-white px-4 py-1.5 text-sm font-medium cursor-pointer"

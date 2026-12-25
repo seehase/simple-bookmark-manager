@@ -21,6 +21,17 @@ describe('App & AuthView', () => {
       if (url === '/api/auth/me') {
         return new Response(JSON.stringify({ error: 'Authentication required' }), { status: 401 });
       }
+      if (url === '/api/auth/config') {
+        return new Response(
+          JSON.stringify({
+            registrationMode: 'invite',
+            needsBootstrap: false,
+            bootstrapInviteIssued: false,
+            inviteExpiryDays: 7,
+          }),
+          { status: 200 },
+        );
+      }
       if (url === '/api/auth/csrf') {
         return new Response(JSON.stringify({ csrfToken: 'a'.repeat(64) }), { status: 200 });
       }
@@ -89,7 +100,7 @@ describe('App & AuthView', () => {
     });
   });
 
-  it('shows register tab password strength indicator and error messages', async () => {
+  it('supports bootstrap invite generation, password strength indicator, and register errors', async () => {
     expect(getPasswordStrengthLabel('')).toEqual({ label: '', colorClass: '' });
     expect(getPasswordStrengthLabel('short').label).toMatch(/Too short/);
     expect(getPasswordStrengthLabel('eightchr').label).toMatch(/Fair/);
@@ -102,6 +113,33 @@ describe('App & AuthView', () => {
       }
       if (url === '/api/auth/me') {
         return new Response(JSON.stringify({ error: 'Authentication required' }), { status: 401 });
+      }
+      if (url === '/api/auth/config') {
+        return new Response(
+          JSON.stringify({
+            registrationMode: 'invite',
+            needsBootstrap: true,
+            bootstrapInviteIssued: false,
+            inviteExpiryDays: 7,
+          }),
+          { status: 200 },
+        );
+      }
+      if (url === '/api/auth/bootstrap-invite') {
+        return new Response(
+          JSON.stringify({
+            inviteCode: 'bootstrap-code-12345678',
+            invite: {
+              id: '00000000-0000-4000-8000-000000000099',
+              codePreview: 'bootst...5678',
+              createdBy: 'bootstrap',
+              createdAt: new Date().toISOString(),
+              expiresAt: new Date(Date.now() + 86400000).toISOString(),
+              status: 'active',
+            },
+          }),
+          { status: 201 },
+        );
       }
       if (url === '/api/auth/csrf') {
         return new Response(JSON.stringify({ csrfToken: 'a'.repeat(64) }), { status: 200 });
@@ -116,10 +154,16 @@ describe('App & AuthView', () => {
 
     render(<App />);
     await waitFor(() => {
-      expect(screen.getByRole('tab', { name: /Create Account/i })).toBeTruthy();
+      expect(screen.getByRole('button', { name: /Generate Initial Invite Code/i })).toBeTruthy();
     });
 
-    fireEvent.click(screen.getByRole('tab', { name: /Create Account/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Generate Initial Invite Code/i }));
+    await waitFor(() => {
+      expect((screen.getByLabelText(/Invite Code/i) as HTMLInputElement).value).toBe(
+        'bootstrap-code-12345678',
+      );
+    });
+
     fireEvent.change(screen.getByLabelText(/Username/i), { target: { value: 'alice' } });
     fireEvent.change(screen.getByLabelText(/Password/i), { target: { value: 'strong-pass-123' } });
     fireEvent.click(screen.getByRole('button', { name: /Create Account/i }));

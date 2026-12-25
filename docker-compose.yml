@@ -9,7 +9,8 @@ services:
       - NODE_ENV=production
       - PORT=3333
       - DATA_DIR=/data
-      - ALLOW_REGISTRATION=true
+      - REGISTRATION_MODE=invite
+      - INVITE_EXPIRY_DAYS=7
       - COOKIE_SECURE=false
       # - SESSION_SECRET=replace-with-64-hex-chars
       # - CORS_ORIGIN=https://bookmarks.example.com

@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import type { RegistrationMode } from '@sbm/shared';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, '..', '..');
@@ -43,7 +44,8 @@ export interface AppConfig {
   host: string;
   port: number;
   dataDir: string;
-  allowRegistration: 'true' | 'false' | 'first-only';
+  registrationMode: RegistrationMode;
+  inviteExpiryDays: number;
   cookieSecure: boolean;
   corsOrigin: string;
   sessionSecret: string;
@@ -94,10 +96,23 @@ export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
   const rawDataDir = overrides.dataDir ?? process.env.DATA_DIR ?? path.join(repoRoot, 'data-local');
   const dataDir = path.isAbsolute(rawDataDir) ? rawDataDir : path.resolve(repoRoot, rawDataDir);
 
-  const rawReg = (process.env.ALLOW_REGISTRATION ?? 'true').toLowerCase();
-  const allowRegistration: AppConfig['allowRegistration'] =
-    overrides.allowRegistration ??
-    (rawReg === 'false' ? 'false' : rawReg === 'first-only' ? 'first-only' : 'true');
+  const rawRegMode = (process.env.REGISTRATION_MODE ?? '').toLowerCase();
+  const rawLegacyReg = (process.env.ALLOW_REGISTRATION ?? '').toLowerCase();
+  let registrationMode: RegistrationMode = 'invite';
+  if (overrides.registrationMode) {
+    registrationMode = overrides.registrationMode;
+  } else if (rawRegMode === 'open' || rawRegMode === 'invite') {
+    registrationMode = rawRegMode;
+  } else if (rawLegacyReg === 'true') {
+    registrationMode = 'open';
+  }
+
+  const parsedExpiry = Number(process.env.INVITE_EXPIRY_DAYS ?? 7);
+  const inviteExpiryDays =
+    overrides.inviteExpiryDays ??
+    (Number.isFinite(parsedExpiry) && parsedExpiry >= 1 && parsedExpiry <= 365
+      ? Math.floor(parsedExpiry)
+      : 7);
 
   const cookieSecure =
     overrides.cookieSecure ??
@@ -114,7 +129,8 @@ export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     host,
     port,
     dataDir,
-    allowRegistration,
+    registrationMode,
+    inviteExpiryDays,
     cookieSecure,
     corsOrigin,
     sessionSecret,

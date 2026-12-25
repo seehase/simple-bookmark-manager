@@ -23,7 +23,12 @@ describe('Tools API (Favicon SSRF, Metadata, Import/Export)', () => {
   });
 
   async function setupAuthed() {
-    const config = loadConfig({ nodeEnv: 'test', host: '127.0.0.1', dataDir: tmpDir });
+    const config = loadConfig({
+      nodeEnv: 'test',
+      host: '127.0.0.1',
+      dataDir: tmpDir,
+      registrationMode: 'open',
+    });
     const { app } = await createApp(config);
     const agent = request.agent(app);
     const csrf1 = (await agent.get('/api/auth/csrf')).body.csrfToken as string;

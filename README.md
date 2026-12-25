@@ -83,7 +83,8 @@ Pre-configured IDE run configurations loading `.env.local` are included for:
 | `PORT` | `3333` | Backend HTTP port (Docker maps `8333:3333`) |
 | `CLIENT_PORT` | `5173` | Vite dev server port (local dev only) |
 | `DATA_DIR` | `./data-local` / `/data` | Directory for JSON persistence and favicon cache |
-| `ALLOW_REGISTRATION` | `true` | `true`, `first-only`, or `false` |
+| `REGISTRATION_MODE` | `invite` | `invite` (default — requires invite code) or `open` |
+| `INVITE_EXPIRY_DAYS` | `7` | Number of days before unused invite codes expire (`1`–`365`) |
 | `COOKIE_SECURE` | `false` | Set `true` behind HTTPS reverse proxy (enables `__Host-` cookies) |
 | `CORS_ORIGIN` | `http://localhost:5173` | Trusted frontend origin |
 | `SESSION_SECRET` | auto-generated | Optional 32+ char secret (persisted to `<DATA_DIR>/.session-secret` if unset) |
