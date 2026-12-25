@@ -654,6 +654,12 @@ export function WorkspaceView({
         onAddBoard={() => setModal({ kind: 'add-board' })}
         onRenameBoard={(board) => setModal({ kind: 'edit-board', board })}
         onDeleteBoard={(board) => setModal({ kind: 'confirm-delete-board', board })}
+        onReorderBoards={(nextBoards) => {
+          setWorkspace((prev) =>
+            prev ? { ...prev, config: { ...prev.config, boards: nextBoards } } : prev,
+          );
+          void handleUpdateConfig({ boards: nextBoards });
+        }}
         onAddQuickLink={() => setModal({ kind: 'add-quicklink' })}
         onEditQuickLink={(quickLink) => setModal({ kind: 'edit-quicklink', quickLink })}
         onDeleteQuickLink={(ql) => void handleDeleteQuickLink(ql)}

@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { BookmarkList, QuickLink } from '@sbm/shared';
 import {
+  computeBoardReorder,
   computeItemMove,
   computeListMove,
   computeQuickLinkReorder,
+  makeBoardDndId,
   makeColDndId,
   makeItemDndId,
   makeListDndId,
@@ -186,5 +188,18 @@ describe('dndHelpers', () => {
       pointerCoordinates: { x: 260, y: 155 },
     } as never);
     expect(itemFallback[0]?.id).toBe(makeListDndId('l2'));
+  });
+
+  it('reorders boards horizontally via drag-and-drop', () => {
+    const boards = [
+      { id: 'b1', title: 'Home', columns: [[]] },
+      { id: 'b2', title: 'Work', columns: [[]] },
+      { id: 'b3', title: 'Privat', columns: [[]] },
+    ];
+    const reordered = computeBoardReorder(boards, makeBoardDndId('b3'), makeBoardDndId('b1'));
+    expect(reordered?.map((b) => b.id)).toEqual(['b3', 'b1', 'b2']);
+    expect(computeBoardReorder(boards, makeBoardDndId('b1'), makeBoardDndId('b1'))).toBeNull();
+    expect(computeBoardReorder(boards, 'list:l1', makeBoardDndId('b2'))).toBeNull();
+    expect(computeBoardReorder(boards, makeBoardDndId('missing'), makeBoardDndId('b2'))).toBeNull();
   });
 });

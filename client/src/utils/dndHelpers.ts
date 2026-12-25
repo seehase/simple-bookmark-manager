@@ -1,6 +1,6 @@
 import { closestCenter, pointerWithin, type CollisionDetection } from '@dnd-kit/core';
 import { arrayMove } from '@dnd-kit/sortable';
-import type { BookmarkList, QuickLink } from '@sbm/shared';
+import type { Board, BookmarkList, QuickLink } from '@sbm/shared';
 
 export type ParsedDndId =
   | { kind: 'item'; listId: string; itemId: string }
@@ -171,6 +171,25 @@ export function computeItemMove(
       [targetListId]: { ...targetList, items: nextTargetItems },
     },
   };
+}
+
+export function makeBoardDndId(boardId: string): string {
+  return `board:${boardId}`;
+}
+
+export function computeBoardReorder(
+  boards: Board[],
+  activeRawId: string,
+  overRawId: string,
+): Board[] | null {
+  if (!activeRawId.startsWith('board:') || !overRawId.startsWith('board:')) return null;
+  const activeId = activeRawId.slice(6);
+  const overId = overRawId.slice(6);
+  if (activeId === overId) return null;
+  const fromIdx = boards.findIndex((b) => b.id === activeId);
+  const toIdx = boards.findIndex((b) => b.id === overId);
+  if (fromIdx === -1 || toIdx === -1) return null;
+  return arrayMove(boards, fromIdx, toIdx);
 }
 
 export function computeQuickLinkReorder(
