@@ -39,7 +39,14 @@ import {
 import { ItemIcon } from './ItemIcon';
 import { TopBar } from './TopBar';
 import { BookmarkListCard } from './BookmarkListCard';
-import { BoardModal, BookmarkModal, ListModal, SettingsModal, type SettingsTab } from './Modals';
+import {
+  AboutModal,
+  BoardModal,
+  BookmarkModal,
+  ListModal,
+  SettingsModal,
+  type SettingsTab,
+} from './Modals';
 import { UndoToast } from './UndoToast';
 import { InvitesPanel } from './InvitesPanel';
 
@@ -98,7 +105,8 @@ type ModalState =
   | { kind: 'edit-quicklink'; quickLink: QuickLink }
   | { kind: 'add-board' }
   | { kind: 'edit-board'; board: Board }
-  | { kind: 'settings'; initialTab: SettingsTab };
+  | { kind: 'settings'; initialTab: SettingsTab }
+  | { kind: 'about' };
 
 interface UndoAction {
   message: string;
@@ -641,6 +649,7 @@ export function WorkspaceView({
         onAddList={() => setModal({ kind: 'add-list', columnIndex: 0 })}
         onToggleTheme={() => void handleToggleTheme()}
         onOpenSettings={(tab = 'appearance') => setModal({ kind: 'settings', initialTab: tab })}
+        onOpenAbout={() => setModal({ kind: 'about' })}
         onLogout={onLogout}
       />
 
@@ -882,6 +891,33 @@ export function WorkspaceView({
             </div>
           }
         />
+      )}
+
+      <footer className="max-w-[1600px] w-full mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400 dark:text-slate-500 border-t border-slate-200/60 dark:border-slate-800/60">
+        <span>
+          SBM v{__APP_VERSION__} (Backend v{backendVersion})
+        </span>
+        <div className="flex items-center gap-3">
+          <a
+            href="https://github.com/seehase/simple-bookmark-manager"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="hover:text-slate-700 dark:hover:text-slate-300 hover:underline"
+          >
+            GitHub
+          </a>
+          <button
+            type="button"
+            onClick={() => setModal({ kind: 'about' })}
+            className="hover:text-slate-700 dark:hover:text-slate-300 hover:underline cursor-pointer"
+          >
+            Disclaimer
+          </button>
+        </div>
+      </footer>
+
+      {modal.kind === 'about' && (
+        <AboutModal backendVersion={backendVersion} onClose={() => setModal({ kind: 'none' })} />
       )}
 
       {undoAction && (

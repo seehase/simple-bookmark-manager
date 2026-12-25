@@ -13,6 +13,7 @@ import {
   Bookmark,
   ChevronDown,
   Download,
+  Info,
   KeyRound,
   LogOut,
   Moon,
@@ -51,6 +52,7 @@ interface TopBarProps {
   onAddList: () => void;
   onToggleTheme: () => void;
   onOpenSettings: (tab?: SettingsTab) => void;
+  onOpenAbout: () => void;
   onLogout: () => void;
 }
 
@@ -140,6 +142,7 @@ export function TopBar({
   onAddList,
   onToggleTheme,
   onOpenSettings,
+  onOpenAbout,
   onLogout,
 }: TopBarProps) {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -189,12 +192,18 @@ export function TopBar({
     <header className="sticky top-0 z-30 border-b border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md">
       {/* Row 1: Brand + Board Tabs + Search + Actions + User Menu */}
       <div className="max-w-[1600px] mx-auto px-4 py-2.5 flex flex-wrap items-center gap-3">
-        <div className="flex items-center gap-2 shrink-0">
+        <button
+          type="button"
+          onClick={onOpenAbout}
+          title={`About SBM v${__APP_VERSION__}`}
+          aria-label="About SBM"
+          className="flex items-center gap-2 shrink-0 rounded-lg hover:opacity-85 transition-opacity cursor-pointer"
+        >
           <div className="p-1.5 rounded-lg bg-blue-600 text-white">
             <Bookmark className="w-4 h-4" />
           </div>
           <span className="font-bold tracking-tight text-sm hidden sm:inline">SBM</span>
-        </div>
+        </button>
 
         {/* Board Tabs */}
         <nav aria-label="Boards" className="flex items-center gap-1 overflow-x-auto">
@@ -381,6 +390,18 @@ export function TopBar({
                 >
                   <Settings className="w-3.5 h-3.5 text-slate-400" />
                   Settings
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onOpenAbout();
+                  }}
+                  className="w-full flex items-center gap-2 px-3 py-2 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                >
+                  <Info className="w-3.5 h-3.5 text-slate-400" />
+                  About &amp; Disclaimer
                 </button>
                 <div className="my-1 border-t border-slate-100 dark:border-slate-800" />
                 <button

@@ -301,7 +301,7 @@ describe('WorkspaceView', () => {
       />,
     );
 
-    await waitFor(() => expect(screen.getByText('GitHub')).toBeTruthy());
+    await waitFor(() => expect(screen.getAllByText('GitHub').length).toBeGreaterThanOrEqual(1));
 
     // Add, edit, delete & undo Quick Link
     fireEvent.click(screen.getByRole('button', { name: /^Add$/i }));
@@ -370,6 +370,12 @@ describe('WorkspaceView', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Code$/i }));
     fireEvent.click(screen.getByRole('button', { name: /^Link$/i }));
     fireEvent.click(screen.getByLabelText(/Revoke invite new-in/i));
+    fireEvent.click(screen.getByRole('button', { name: /^Close$/i }));
+
+    // Open About & Disclaimer modal via clickable SBM logo
+    fireEvent.click(screen.getByLabelText(/About SBM/i));
+    expect(screen.getByText(/GitHub Repository/i)).toBeTruthy();
+    expect(screen.getByText(/Disclaimer/i, { selector: 'p' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /^Close$/i }));
 
     // Visibility change triggers 304 check

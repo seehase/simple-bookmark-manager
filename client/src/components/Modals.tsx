@@ -707,3 +707,71 @@ export function SettingsModal({
     </ModalShell>
   );
 }
+
+const GITHUB_REPO_URL = 'https://github.com/seehase/simple-bookmark-manager';
+
+export function AboutModal({
+  backendVersion,
+  onClose,
+}: {
+  backendVersion: string;
+  onClose: () => void;
+}) {
+  return (
+    <ModalShell title="About SBM" onClose={onClose}>
+      <div className="space-y-4 text-sm text-slate-600 dark:text-slate-300">
+        <div>
+          <p className="font-semibold text-slate-900 dark:text-white">
+            SBM — Simple Bookmark Manager
+          </p>
+          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+            Self-hosted visual bookmark manager with multi-board layouts, drag &amp; drop, quick
+            links, and local JSON persistence.
+          </p>
+        </div>
+
+        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50 p-3 text-xs space-y-1">
+          <div className="flex justify-between">
+            <span className="text-slate-500 dark:text-slate-400">Frontend Version</span>
+            <span className="font-mono font-medium">v{__APP_VERSION__}</span>
+          </div>
+          <div className="flex justify-between">
+            <span className="text-slate-500 dark:text-slate-400">Backend Version</span>
+            <span className="font-mono font-medium">v{backendVersion}</span>
+          </div>
+          <div className="flex justify-between">
+            <span className="text-slate-500 dark:text-slate-400">Source Code</span>
+            <a
+              href={GITHUB_REPO_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-blue-600 dark:text-blue-400 hover:underline font-medium"
+            >
+              GitHub Repository
+            </a>
+          </div>
+        </div>
+
+        <div className="text-xs text-slate-500 dark:text-slate-400 space-y-1">
+          <p className="font-semibold text-slate-700 dark:text-slate-300">Disclaimer</p>
+          <p>
+            This software is provided &ldquo;as is&rdquo;, without warranty of any kind, express or
+            implied. All bookmarks, icons, and account data are stored locally on your own
+            self-hosted instance. External websites linked from your boards are third-party content
+            outside the control of SBM.
+          </p>
+        </div>
+
+        <div className="flex justify-end pt-2">
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-lg bg-blue-600 hover:bg-blue-700 text-white px-4 py-1.5 text-sm font-medium cursor-pointer"
+          >
+            Close
+          </button>
+        </div>
+      </div>
+    </ModalShell>
+  );
+}
