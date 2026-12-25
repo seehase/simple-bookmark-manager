@@ -44,12 +44,12 @@ podman build -t sbm:local .
 
 ### 4. Run the Container
 
-The SBM container runs as non-root user `node` (`uid=1000`, `gid=1000`). On rootless Podman (macOS), pass `--userns=keep-id:uid=1000,gid=1000` so the container can write to the bind-mounted `./data` folder:
+The SBM container runs as a non-root user. On macOS with Podman (virtiofs), your host `./data` directory is mounted with your macOS UID/GID (`id -u` / `id -g`), so pass `--user "$(id -u):$(id -g)"`:
 
 ```bash
 podman run -d \
   --name simple-bookmark-manager \
-  --userns=keep-id:uid=1000,gid=1000 \
+  --user "$(id -u):$(id -g)" \
   -p 8333:3333 \
   -v "$(pwd)/data:/data" \
   -e NODE_ENV=production \
@@ -81,15 +81,15 @@ podman rm -f simple-bookmark-manager
 podman build -t sbm:local .
 ```
 
-### Using `podman compose` (Alternative)
+### Using `podman compose` (Recommended)
 
-Use the included `podman-compose.override.yml` (which sets `userns_mode: 'keep-id:uid=1000,gid=1000'` so the non-root `node` user inside the container can write to `./data`):
+`docker-compose.yml` supports `PUID` and `PGID` (defaulting to `1000:1000`). On macOS Podman, pass your host UID/GID so the container can write to `./data`:
 
 ```bash
 mkdir -p ./data
-podman compose -f docker-compose.yml -f podman-compose.override.yml up -d --build
-podman compose -f docker-compose.yml -f podman-compose.override.yml logs -f
-podman compose -f docker-compose.yml -f podman-compose.override.yml down
+PUID=$(id -u) PGID=$(id -g) podman compose up -d --build
+podman compose logs -f
+podman compose down
 ```
 
 ## Option 2: Docker Compose
@@ -111,6 +111,6 @@ Open **`http://localhost:8333`** in your browser. Data is persisted in `./data:/
 ## Troubleshooting
 
 - **Port `8333` already in use**: Change the host port mapping (e.g., `-p 8334:3333`) and open `http://localhost:8334`.
-- **`EACCES: permission denied` writing to `/data` (Podman)**: Ensure `--userns=keep-id:uid=1000,gid=1000` is passed to `podman run` so UID `1000` (`node`) maps to your macOS user.
+- **`EACCES: permission denied` writing to `/data` (Podman)**: Pass `PUID=$(id -u) PGID=$(id -g)` with `podman compose` or `--user "$(id -u):$(id -g)"` with `podman run` so the container user matches your macOS folder owner.
 - **Cannot log in over HTTP**: Keep `COOKIE_SECURE=false` when testing on `http://localhost:8333`. Only set `COOKIE_SECURE=true` behind HTTPS.
 - **Invite code on fresh `./data`**: Click **Create Account → Generate Initial Invite Code** to create the first admin account.
