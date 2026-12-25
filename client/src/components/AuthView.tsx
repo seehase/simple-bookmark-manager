@@ -259,7 +259,10 @@ export function AuthView({ onAuthenticated, backendVersion }: AuthViewProps) {
             <ExternalLink className="w-3 h-3" />
           </a>
           <p>
-            simple-bookmark-manager (SBM) v{__APP_VERSION__} - Backend v{backendVersion}
+            simple-bookmark-manager (SBM) v
+            {backendVersion !== '...' && backendVersion !== 'offline'
+              ? backendVersion
+              : __APP_VERSION__}
           </p>
         </div>
       </div>

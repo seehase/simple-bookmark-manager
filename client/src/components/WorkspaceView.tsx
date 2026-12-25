@@ -1018,9 +1018,7 @@ export function WorkspaceView({
       )}
 
       <footer className="max-w-[1600px] w-full mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400 dark:text-slate-500 border-t border-slate-200/60 dark:border-slate-800/60">
-        <span>
-          simple-bookmark-manager (SBM) v{__APP_VERSION__} - Backend v{backendVersion}
-        </span>
+        <span>simple-bookmark-manager (SBM) v{__APP_VERSION__}</span>
         <div className="flex items-center gap-3">
           <a
             href="https://github.com/seehase/simple-bookmark-manager"
