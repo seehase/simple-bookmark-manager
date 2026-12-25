@@ -43,9 +43,11 @@ import {
   AboutModal,
   BoardModal,
   BookmarkModal,
+  ConfirmDeleteModal,
   ListModal,
   SettingsModal,
   TransferListModal,
+  TrashModal,
   type SettingsTab,
 } from './Modals';
 import { UndoToast } from './UndoToast';
@@ -106,7 +108,10 @@ type ModalState =
   | { kind: 'edit-quicklink'; quickLink: QuickLink }
   | { kind: 'add-board' }
   | { kind: 'edit-board'; board: Board }
+  | { kind: 'confirm-delete-board'; board: Board }
+  | { kind: 'confirm-delete-list'; list: BookmarkList }
   | { kind: 'transfer-list'; list: BookmarkList }
+  | { kind: 'trash' }
   | { kind: 'settings'; initialTab: SettingsTab }
   | { kind: 'about' };
 
@@ -648,7 +653,7 @@ export function WorkspaceView({
         onSelectBoard={(boardId) => void handleUpdateConfig({ activeBoardId: boardId })}
         onAddBoard={() => setModal({ kind: 'add-board' })}
         onRenameBoard={(board) => setModal({ kind: 'edit-board', board })}
-        onDeleteBoard={(board) => void handleDeleteBoard(board)}
+        onDeleteBoard={(board) => setModal({ kind: 'confirm-delete-board', board })}
         onAddQuickLink={() => setModal({ kind: 'add-quicklink' })}
         onEditQuickLink={(quickLink) => setModal({ kind: 'edit-quicklink', quickLink })}
         onDeleteQuickLink={(ql) => void handleDeleteQuickLink(ql)}
@@ -661,6 +666,7 @@ export function WorkspaceView({
         onAddList={() => setModal({ kind: 'add-list', columnIndex: 0 })}
         onToggleTheme={() => void handleToggleTheme()}
         onOpenSettings={(tab = 'appearance') => setModal({ kind: 'settings', initialTab: tab })}
+        onOpenTrash={() => setModal({ kind: 'trash' })}
         onRefreshIconCache={() => void handleRefreshIconCache()}
         onOpenAbout={() => setModal({ kind: 'about' })}
         onLogout={onLogout}
@@ -744,7 +750,7 @@ export function WorkspaceView({
                       }}
                       onTransferList={() => setModal({ kind: 'transfer-list', list })}
                       onEditList={() => setModal({ kind: 'edit-list', list })}
-                      onDeleteList={() => void handleDeleteList(list)}
+                      onDeleteList={() => setModal({ kind: 'confirm-delete-list', list })}
                       onAddItem={() => setModal({ kind: 'add-item', listId: list.id })}
                       onEditItem={(item) => setModal({ kind: 'edit-item', listId: list.id, item })}
                       onDeleteItem={(item) => void handleDeleteItem(list.id, item)}
@@ -826,6 +832,49 @@ export function WorkspaceView({
             modal.kind === 'edit-quicklink' ? modal.quickLink.icon : { type: 'auto', value: '' }
           }
           onSave={(data) => void handleSaveQuickLink(data)}
+          onClose={() => setModal({ kind: 'none' })}
+        />
+      )}
+
+      {modal.kind === 'confirm-delete-board' && (
+        <ConfirmDeleteModal
+          title={`Delete board "${modal.board.title}"?`}
+          description={(() => {
+            const listIds = modal.board.columns.flat();
+            const bookmarkCount = listIds.reduce(
+              (sum, id) => sum + (workspace.lists[id]?.items.length ?? 0),
+              0,
+            );
+            return `Board "${modal.board.title}" contains ${listIds.length} list${listIds.length === 1 ? '' : 's'} and ${bookmarkCount} bookmark${bookmarkCount === 1 ? '' : 's'}.`;
+          })()}
+          onConfirm={() => {
+            const board = modal.board;
+            setModal({ kind: 'none' });
+            void handleDeleteBoard(board);
+          }}
+          onClose={() => setModal({ kind: 'none' })}
+        />
+      )}
+
+      {modal.kind === 'confirm-delete-list' && (
+        <ConfirmDeleteModal
+          title={`Delete list "${modal.list.title}"?`}
+          description={`List "${modal.list.title}" contains ${modal.list.items.length} bookmark${modal.list.items.length === 1 ? '' : 's'}.`}
+          onConfirm={() => {
+            const list = modal.list;
+            setModal({ kind: 'none' });
+            void handleDeleteList(list);
+          }}
+          onClose={() => setModal({ kind: 'none' })}
+        />
+      )}
+
+      {modal.kind === 'trash' && (
+        <TrashModal
+          onRestored={(restoredWorkspace) => {
+            setWorkspace(restoredWorkspace);
+            onThemeChange(restoredWorkspace.config.theme);
+          }}
           onClose={() => setModal({ kind: 'none' })}
         />
       )}

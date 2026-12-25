@@ -228,3 +228,28 @@ export interface InviteSummary {
   usedBy?: string;
   usedAt?: string;
 }
+
+export const trashBoardEntrySchema = z.object({
+  id: uuidSchema,
+  type: z.literal('board'),
+  deletedAt: z.string(),
+  board: boardSchema,
+  lists: z.array(bookmarkListSchema),
+});
+
+export const trashListEntrySchema = z.object({
+  id: uuidSchema,
+  type: z.literal('list'),
+  deletedAt: z.string(),
+  sourceBoardId: uuidSchema,
+  sourceBoardTitle: z.string().max(60),
+  columnIndex: z.number().int().min(0).max(5),
+  list: bookmarkListSchema,
+});
+
+export const trashEntrySchema = z.discriminatedUnion('type', [
+  trashBoardEntrySchema,
+  trashListEntrySchema,
+]);
+
+export type TrashEntry = z.infer<typeof trashEntrySchema>;

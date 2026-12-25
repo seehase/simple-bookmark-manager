@@ -6,6 +6,7 @@ import type {
   HealthResponse,
   IconConfig,
   InviteSummary,
+  TrashEntry,
   UserConfig,
   UserPublic,
   WorkspacePayload,
@@ -291,6 +292,27 @@ export const toolsApi = {
     return apiFetch<{ iconId: string; mime: string }>('/api/user-icons/upload', {
       method: 'POST',
       body: JSON.stringify({ dataBase64 }),
+    });
+  },
+};
+
+export const trashApi = {
+  list(): Promise<{ items: TrashEntry[] }> {
+    return apiFetch<{ items: TrashEntry[] }>('/api/trash');
+  },
+  restore(entryId: string): Promise<{ workspace: WorkspacePayload }> {
+    return apiFetch<{ workspace: WorkspacePayload }>(`/api/trash/${entryId}/restore`, {
+      method: 'POST',
+    });
+  },
+  remove(entryId: string): Promise<{ ok: boolean }> {
+    return apiFetch<{ ok: boolean }>(`/api/trash/${entryId}`, {
+      method: 'DELETE',
+    });
+  },
+  empty(): Promise<{ ok: boolean }> {
+    return apiFetch<{ ok: boolean }>('/api/trash', {
+      method: 'DELETE',
     });
   },
 };

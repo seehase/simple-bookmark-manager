@@ -268,11 +268,22 @@ export function createWorkspaceRouter(
 
       const remainingBoards = current.boards.filter((b) => b.id !== boardId);
       const stillReferenced = new Set(remainingBoards.flatMap((b) => b.columns.flat()));
+      const archivedLists: BookmarkList[] = [];
       for (const listId of target.columns.flat()) {
         if (!stillReferenced.has(listId)) {
+          const existingList = await storage.readList(userId, listId);
+          if (existingList) archivedLists.push(existingList);
           await storage.deleteList(userId, listId);
         }
       }
+
+      await storage.addTrashEntry(userId, {
+        id: crypto.randomUUID(),
+        type: 'board',
+        deletedAt: new Date().toISOString(),
+        board: target,
+        lists: archivedLists,
+      });
 
       const activeBoardId =
         current.activeBoardId === boardId ? remainingBoards[0].id : current.activeBoardId;
@@ -497,7 +508,7 @@ export function createWorkspaceRouter(
     res.json({ list: updated });
   });
 
-  // DELETE /api/lists/:listId — delete list and remove from board columns
+  // DELETE /api/lists/:listId — archive list to Trash and remove from board columns
   router.delete('/lists/:listId', async (req: AuthenticatedRequest, res: Response) => {
     const listId = String(req.params.listId ?? '');
     if (!UUID_REGEX.test(listId)) {
@@ -507,11 +518,37 @@ export function createWorkspaceRouter(
 
     const userId = req.user!.id;
     const result = await storage.withLock(`user:${userId}`, async () => {
+      const existingList = await storage.readList(userId, listId);
       const deleted = await storage.deleteList(userId, listId);
       if (!deleted) return null;
 
       const current = await storage.readUserConfig(userId);
       if (!current) return { config: null };
+
+      let sourceBoardId = current.activeBoardId;
+      let sourceBoardTitle = current.boards[0]?.title ?? 'Board';
+      let columnIndex = 0;
+      for (const b of current.boards) {
+        const colIdx = b.columns.findIndex((col) => col.includes(listId));
+        if (colIdx !== -1) {
+          sourceBoardId = b.id;
+          sourceBoardTitle = b.title;
+          columnIndex = colIdx;
+          break;
+        }
+      }
+
+      if (existingList) {
+        await storage.addTrashEntry(userId, {
+          id: crypto.randomUUID(),
+          type: 'list',
+          deletedAt: new Date().toISOString(),
+          sourceBoardId,
+          sourceBoardTitle,
+          columnIndex,
+          list: existingList,
+        });
+      }
 
       const boards = current.boards.map((b) => ({
         ...b,
@@ -526,6 +563,105 @@ export function createWorkspaceRouter(
       return;
     }
     res.json(result);
+  });
+
+  // GET /api/trash — list all soft-deleted boards and lists for the current user
+  router.get('/trash', async (req: AuthenticatedRequest, res: Response) => {
+    const items = await storage.readTrash(req.user!.id);
+    res.json({ items });
+  });
+
+  // POST /api/trash/:entryId/restore — restore a board or list from Trash
+  router.post('/trash/:entryId/restore', async (req: AuthenticatedRequest, res: Response) => {
+    const entryId = String(req.params.entryId ?? '');
+    if (!UUID_REGEX.test(entryId)) {
+      res.status(400).json({ error: 'Invalid trash entry ID' });
+      return;
+    }
+
+    const userId = req.user!.id;
+    const restored = await storage.withLock(`user:${userId}`, async () => {
+      const trash = await storage.readTrash(userId);
+      const idx = trash.findIndex((e) => e.id === entryId);
+      if (idx === -1) return null;
+
+      const entry = trash[idx];
+      const current = await storage.readUserConfig(userId);
+      if (!current) return null;
+
+      if (entry.type === 'board') {
+        const boardExists = current.boards.some((b) => b.id === entry.board.id);
+        const restoredBoard: Board = boardExists
+          ? { ...entry.board, id: crypto.randomUUID() }
+          : entry.board;
+        for (const list of entry.lists) {
+          await storage.writeList(userId, list);
+        }
+        await storage.writeUserConfig(userId, {
+          ...current,
+          activeBoardId: restoredBoard.id,
+          boards: [...current.boards, restoredBoard],
+        });
+      } else {
+        const listExists = Boolean(await storage.readList(userId, entry.list.id));
+        const restoredList: BookmarkList = listExists
+          ? { ...entry.list, id: crypto.randomUUID() }
+          : entry.list;
+        await storage.writeList(userId, restoredList);
+
+        const targetBoardId = current.boards.some((b) => b.id === entry.sourceBoardId)
+          ? entry.sourceBoardId
+          : current.activeBoardId;
+        const boards = current.boards.map((b) => {
+          if (b.id !== targetBoardId) return b;
+          const colIdx = Math.min(entry.columnIndex, Math.max(0, b.columns.length - 1));
+          const cols = b.columns.map((c, i) => (i === colIdx ? [...c, restoredList.id] : c));
+          return { ...b, columns: cols };
+        });
+        await storage.writeUserConfig(userId, { ...current, boards });
+      }
+
+      trash.splice(idx, 1);
+      await storage.writeTrash(userId, trash);
+      return storage.readWorkspace(userId);
+    });
+
+    if (!restored) {
+      res.status(404).json({ error: 'Trash item not found' });
+      return;
+    }
+    res.json({ workspace: restored.workspace });
+  });
+
+  // DELETE /api/trash/:entryId — permanently delete a single trash entry
+  router.delete('/trash/:entryId', async (req: AuthenticatedRequest, res: Response) => {
+    const entryId = String(req.params.entryId ?? '');
+    if (!UUID_REGEX.test(entryId)) {
+      res.status(400).json({ error: 'Invalid trash entry ID' });
+      return;
+    }
+
+    const userId = req.user!.id;
+    const deleted = await storage.withLock(`user:${userId}`, async () => {
+      const trash = await storage.readTrash(userId);
+      const next = trash.filter((e) => e.id !== entryId);
+      if (next.length === trash.length) return false;
+      await storage.writeTrash(userId, next);
+      return true;
+    });
+
+    if (!deleted) {
+      res.status(404).json({ error: 'Trash item not found' });
+      return;
+    }
+    res.json({ ok: true });
+  });
+
+  // DELETE /api/trash — empty Trash for current user
+  router.delete('/trash', async (req: AuthenticatedRequest, res: Response) => {
+    const userId = req.user!.id;
+    await storage.withLock(`user:${userId}`, () => storage.writeTrash(userId, []));
+    res.json({ ok: true });
   });
 
   return router;

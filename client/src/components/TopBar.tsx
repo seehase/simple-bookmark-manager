@@ -54,6 +54,7 @@ interface TopBarProps {
   onAddList: () => void;
   onToggleTheme: () => void;
   onOpenSettings: (tab?: SettingsTab) => void;
+  onOpenTrash: () => void;
   onRefreshIconCache: () => void;
   onOpenAbout: () => void;
   onLogout: () => void;
@@ -155,6 +156,7 @@ export function TopBar({
   onAddList,
   onToggleTheme,
   onOpenSettings,
+  onOpenTrash,
   onRefreshIconCache,
   onOpenAbout,
   onLogout,
@@ -405,6 +407,18 @@ export function TopBar({
                 >
                   <Settings className="w-3.5 h-3.5 text-slate-400" />
                   Settings
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onOpenTrash();
+                  }}
+                  className="w-full flex items-center gap-2 px-3 py-2 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5 text-slate-400" />
+                  Trash
                 </button>
                 {isAdmin && (
                   <button

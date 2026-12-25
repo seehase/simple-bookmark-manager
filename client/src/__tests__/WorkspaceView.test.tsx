@@ -83,6 +83,7 @@ function makeWorkspace(): WorkspacePayload {
 
 function mockWorkspaceFetch(ws: WorkspacePayload) {
   let seq = 100;
+  const trashItems: Array<Record<string, unknown>> = [];
   return vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
     const url = String(input);
     const method = (init?.method ?? 'GET').toUpperCase();
@@ -167,8 +168,46 @@ function mockWorkspaceFetch(ws: WorkspacePayload) {
       const board = ws.config.boards.find((b) => b.id === boardId);
       return new Response(JSON.stringify({ board, config: ws.config }), { status: 200 });
     }
+    if (url === '/api/trash' && method === 'GET') {
+      return new Response(JSON.stringify({ items: trashItems }), { status: 200 });
+    }
+    if (url.startsWith('/api/trash/') && url.endsWith('/restore') && method === 'POST') {
+      const entryId = url.split('/')[3]!;
+      const idx = trashItems.findIndex((e) => e.id === entryId);
+      if (idx !== -1) {
+        const entry = trashItems.splice(idx, 1)[0] as {
+          type: string;
+          board?: { id: string; title: string; columns: string[][] };
+        };
+        if (entry.type === 'board' && entry.board) {
+          ws.config.boards.push(entry.board);
+          ws.config.activeBoardId = entry.board.id;
+        }
+      }
+      return new Response(JSON.stringify({ workspace: ws }), { status: 200 });
+    }
+    if (url.startsWith('/api/trash/') && method === 'DELETE') {
+      const entryId = url.split('/').pop()!;
+      const idx = trashItems.findIndex((e) => e.id === entryId);
+      if (idx !== -1) trashItems.splice(idx, 1);
+      return new Response(JSON.stringify({ ok: true }), { status: 200 });
+    }
+    if (url === '/api/trash' && method === 'DELETE') {
+      trashItems.length = 0;
+      return new Response(JSON.stringify({ ok: true }), { status: 200 });
+    }
     if (url.startsWith('/api/boards/') && method === 'DELETE') {
       const boardId = url.split('/').pop()!;
+      const removed = ws.config.boards.find((b) => b.id === boardId);
+      if (removed) {
+        trashItems.unshift({
+          id: `00000000-0000-4000-8000-000000000${seq++}`,
+          type: 'board',
+          deletedAt: new Date().toISOString(),
+          board: removed,
+          lists: [],
+        });
+      }
       ws.config.boards = ws.config.boards.filter((b) => b.id !== boardId);
       ws.config.activeBoardId = ws.config.boards[0].id;
       return new Response(JSON.stringify({ config: ws.config }), { status: 200 });
@@ -330,6 +369,7 @@ describe('WorkspaceView', () => {
     await waitFor(() => expect(screen.getByText('NAS & Lab')).toBeTruthy());
 
     fireEvent.click(screen.getByLabelText(/Delete list NAS & Lab/i));
+    fireEvent.click(screen.getByRole('button', { name: /Move to Trash/i }));
     await waitFor(() => expect(screen.getByText(/Deleted list "NAS & Lab"/i)).toBeTruthy());
     fireEvent.click(screen.getByRole('button', { name: /Undo/i }));
     await waitFor(() => expect(screen.getByText('NAS & Lab')).toBeTruthy());
@@ -405,7 +445,27 @@ describe('WorkspaceView', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Work Ops' }));
     await waitFor(() => expect(screen.getByLabelText(/Delete board Work Ops/i)).toBeTruthy());
     fireEvent.click(screen.getByLabelText(/Delete board Work Ops/i));
+    fireEvent.click(screen.getByRole('button', { name: /Move to Trash/i }));
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Work Ops' })).toBeNull());
+
+    // Open Trash from User Menu and restore deleted board, then delete & empty trash
+    fireEvent.click(screen.getByLabelText(/User menu/i));
+    fireEvent.click(screen.getByRole('menuitem', { name: /^Trash$/i }));
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Restore$/i })).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: /^Restore$/i }));
+    await waitFor(() => expect(screen.getByText(/Trash is empty/i)).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: /^Close$/i }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Work Ops' })).toBeTruthy());
+
+    fireEvent.click(screen.getByLabelText(/Delete board Work Ops/i));
+    fireEvent.click(screen.getByRole('button', { name: /Move to Trash/i }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Work Ops' })).toBeNull());
+    fireEvent.click(screen.getByLabelText(/User menu/i));
+    fireEvent.click(screen.getByRole('menuitem', { name: /^Trash$/i }));
+    await waitFor(() => expect(screen.getByRole('button', { name: /Empty Trash/i })).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: /Empty Trash/i }));
+    await waitFor(() => expect(screen.getByText(/Trash is empty/i)).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: /^Close$/i }));
 
     // Single-board TransferListModal state (Copy only + Cancel)
     fireEvent.click(screen.getByLabelText(/Move or copy list Dev/i));
