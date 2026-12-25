@@ -1,0 +1,17 @@
+services:
+  sbm:
+    build: .
+    container_name: simple-bookmark-manager
+    restart: unless-stopped
+    ports:
+      - '8333:3333'
+    environment:
+      - NODE_ENV=production
+      - PORT=3333
+      - DATA_DIR=/data
+      - ALLOW_REGISTRATION=true
+      - COOKIE_SECURE=false
+      # - SESSION_SECRET=replace-with-64-hex-chars
+      # - CORS_ORIGIN=https://bookmarks.example.com
+    volumes:
+      - ./data:/data

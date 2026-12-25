@@ -1,0 +1,11 @@
+node_modules
+dist
+coverage
+data
+data-local
+.env
+.env.local
+.git
+.vscode
+.run
+*.log
