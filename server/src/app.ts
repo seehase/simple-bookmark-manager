@@ -9,10 +9,14 @@ import type { HealthResponse } from '@sbm/shared';
 import type { AppConfig } from './config.js';
 import { logger } from './logger.js';
 import { UserStorageService } from './storage/userStorage.js';
+import { AuthService } from './auth/authService.js';
+import { createCsrfMiddleware } from './auth/middleware.js';
+import { createAuthRouter } from './routes/authRoutes.js';
 
 export interface CreateAppResult {
   app: Express;
   storage: UserStorageService;
+  authService: AuthService;
 }
 
 const ALLOWED_METHODS = new Set(['GET', 'HEAD', 'OPTIONS', 'POST', 'PATCH', 'DELETE']);
@@ -20,6 +24,7 @@ const ALLOWED_METHODS = new Set(['GET', 'HEAD', 'OPTIONS', 'POST', 'PATCH', 'DEL
 export async function createApp(config: AppConfig): Promise<CreateAppResult> {
   const storage = new UserStorageService(config.dataDir);
   await storage.init();
+  const authService = new AuthService(storage, config);
 
   const app = express();
   app.disable('x-powered-by');
@@ -95,7 +100,7 @@ export async function createApp(config: AppConfig): Promise<CreateAppResult> {
     next();
   });
 
-  // Health endpoint
+  // Health endpoint (public, read-only)
   app.get('/api/health', (_req: Request, res: Response) => {
     const payload: HealthResponse = {
       status: 'ok',
@@ -103,6 +108,12 @@ export async function createApp(config: AppConfig): Promise<CreateAppResult> {
     };
     res.json(payload);
   });
+
+  // CSRF validation on all state-changing API routes
+  app.use('/api', createCsrfMiddleware(config));
+
+  // Auth routes
+  app.use('/api/auth', createAuthRouter(authService, config));
 
   // Unknown API route handler
   app.use('/api', (_req: Request, res: Response) => {
@@ -125,5 +136,5 @@ export async function createApp(config: AppConfig): Promise<CreateAppResult> {
     res.status(500).json({ error: 'Internal server error' });
   });
 
-  return { app, storage };
+  return { app, storage, authService };
 }
