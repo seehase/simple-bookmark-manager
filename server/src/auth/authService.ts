@@ -10,6 +10,9 @@ import type { StoredSession, StoredUser, UserStorageService } from '../storage/u
 
 const IDLE_TIMEOUT_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 const ABSOLUTE_TIMEOUT_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
+// Dummy Argon2id hash used to equalize login timing when username is not found.
+const DUMMY_PASSWORD_HASH =
+  '$argon2id$v=19$m=19456,t=2,p=1$c2JtLWR1bW15LXNhbHQxMjM$1u6xM+1A4x5uV6eQ1x1s1w1y1z1A1B1C1D1E1F1G1H1';
 
 export class AuthError extends Error {
   constructor(
@@ -91,6 +94,7 @@ export class AuthService {
     const user = users.find((u) => u.username.toLowerCase() === normalized);
 
     if (!user) {
+      await argon2.verify(DUMMY_PASSWORD_HASH, password).catch(() => false);
       throw new AuthError('Invalid username or password', 401);
     }
 

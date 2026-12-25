@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../App';
 import { clearCsrfToken } from '../api/client';
-import { getPasswordStrengthLabel } from '../components/AuthView';
+import { getPasswordStrengthLabel } from '../utils/passwordStrength';
 
 describe('App & AuthView', () => {
   afterEach(() => {
