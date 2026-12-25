@@ -43,9 +43,6 @@ const nextVersion = `${major}.${minor}.${patch}`;
 for (const pkgPath of packagePaths) {
   const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf-8'));
   pkg.version = nextVersion;
-  if (pkg.dependencies && pkg.dependencies['@sbm/shared']) {
-    pkg.dependencies['@sbm/shared'] = nextVersion;
-  }
   fs.writeFileSync(pkgPath, `${JSON.stringify(pkg, null, 2)}\n`, 'utf-8');
 }
 
