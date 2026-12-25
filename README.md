@@ -17,6 +17,24 @@ A fast, self-hosted visual bookmark manager and start page built with **Node.js,
 - **Multi-Device Sync & Undo**: Simple folder-per-user JSON persistence, automatic `visibilitychange` + `ETag`/`304` refresh across devices, and 5-second Undo toasts on deletes.
 - **PWA Ready**: Includes `manifest.json` for mobile "Add to Home Screen".
 
+## How to Run (Run It Now)
+
+- **Locally (no Docker)**:
+
+  ```bash
+  cp .env.local.example .env.local && npm install && npm run dev
+  ```
+
+  Open `http://localhost:5173` (backend runs on `http://127.0.0.1:3333`).
+
+- **Docker Compose**:
+
+  ```bash
+  docker compose up -d --build
+  ```
+
+  Open `http://localhost:8333` (data volume persisted in `./data:/data`).
+
 ## Quick Start (Docker Compose)
 
 ```bash

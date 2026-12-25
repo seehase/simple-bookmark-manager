@@ -1,5 +1,23 @@
 # SBM User Guide
 
+## How to Run
+
+- **Locally (no Docker)**:
+
+  ```bash
+  cp .env.local.example .env.local && npm install && npm run dev
+  ```
+
+  Then open `http://localhost:5173` (backend listens on `http://127.0.0.1:3333`).
+
+- **Docker Compose**:
+
+  ```bash
+  docker compose up -d --build
+  ```
+
+  Then open `http://localhost:8333` (all user data is persisted in `./data`).
+
 ## Getting Started
 
 1. Open SBM in your browser (`http://localhost:8333` with Docker Compose, or `http://localhost:5173` in local dev).
