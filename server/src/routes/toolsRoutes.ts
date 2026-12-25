@@ -1,0 +1,582 @@
+import crypto from 'node:crypto';
+import { Router, type Response } from 'express';
+import { z } from 'zod';
+import {
+  UUID_REGEX,
+  isSafeHttpUrl,
+  type Board,
+  type BookmarkItem,
+  type BookmarkList,
+  type WorkspacePayload,
+} from '@sbm/shared';
+import type { AppConfig } from '../config.js';
+import type { AuthService } from '../auth/authService.js';
+import { createRequireAuth, type AuthenticatedRequest } from '../auth/middleware.js';
+import type { UserStorageService } from '../storage/userStorage.js';
+import {
+  SsrfError,
+  detectImageContentType,
+  extractHtmlTitle,
+  safeFetchBytes,
+} from '../security/safeFetch.js';
+import { FaviconCacheService, buildMonogramSvg } from '../services/faviconCache.js';
+
+const DOMAIN_REGEX = /^[a-zA-Z0-9.-]{1,253}$/;
+const MAX_UPLOAD_ICON_BYTES = 512 * 1024;
+const MAX_USER_UPLOADED_ICONS = 200; // 512 KB
+
+const uploadIconSchema = z.object({
+  dataBase64: z.string().min(8).max(750_000),
+});
+
+const importBodySchema = z.object({
+  format: z.enum(['json', 'html']),
+  content: z.string().min(1).max(5_000_000),
+});
+
+const IMPORT_COLORS = ['#3b82f6', '#10b981', '#8b5cf6', '#f59e0b', '#ef4444', '#06b6d4', '#ec4899'];
+
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function decodeHtmlEntities(text: string): string {
+  return text
+    .replace(/<[^>]+>/g, '')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&#160;|&nbsp;/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export function buildNetscapeHtml(lists: BookmarkList[]): string {
+  const lines = [
+    '<!DOCTYPE NETSCAPE-Bookmark-file-1>',
+    '<META HTTP-EQUIV="Content-Type" CONTENT="text/html; charset=UTF-8">',
+    '<TITLE>SBM Bookmarks</TITLE>',
+    '<H1>SBM Bookmarks</H1>',
+    '<DL><p>',
+  ];
+  for (const list of lists) {
+    lines.push(`  <DT><H3>${escapeHtml(list.title)}</H3>`);
+    lines.push('  <DL><p>');
+    for (const item of list.items) {
+      if (!isSafeHttpUrl(item.url)) continue;
+      lines.push(`    <DT><A HREF="${escapeHtml(item.url)}">${escapeHtml(item.title)}</A>`);
+    }
+    lines.push('  </DL><p>');
+  }
+  lines.push('</DL><p>');
+  return `${lines.join('\n')}\n`;
+}
+
+export function buildNetscapeHtmlFromWorkspace(workspace: WorkspacePayload): string {
+  const lines = [
+    '<!DOCTYPE NETSCAPE-Bookmark-file-1>',
+    '<META HTTP-EQUIV="Content-Type" CONTENT="text/html; charset=UTF-8">',
+    '<TITLE>SBM Bookmarks</TITLE>',
+    '<H1>SBM Bookmarks</H1>',
+    '<DL><p>',
+  ];
+  for (const board of workspace.config.boards) {
+    lines.push(`  <DT><H3>${escapeHtml(board.title)}</H3>`);
+    lines.push('  <DL><p>');
+    for (const listId of board.columns.flat()) {
+      const list = workspace.lists[listId];
+      if (!list) continue;
+      lines.push(`    <DT><H3>${escapeHtml(list.title)}</H3>`);
+      lines.push('    <DL><p>');
+      for (const item of list.items) {
+        if (!isSafeHttpUrl(item.url)) continue;
+        lines.push(`      <DT><A HREF="${escapeHtml(item.url)}">${escapeHtml(item.title)}</A>`);
+      }
+      lines.push('    </DL><p>');
+    }
+    lines.push('  </DL><p>');
+  }
+  lines.push('</DL><p>');
+  return `${lines.join('\n')}\n`;
+}
+
+export interface ParsedImportBoard {
+  title: string;
+  lists: { title: string; color?: string; items: BookmarkItem[] }[];
+}
+
+interface FolderNode {
+  title: string;
+  items: BookmarkItem[];
+  children: FolderNode[];
+}
+
+/**
+ * Stack-based Netscape Bookmark HTML parser supporting:
+ * - Multi-board exports (depth 1 = Boards, depth 2 = Lists/Categories, depth 3+ = flattened)
+ * - Chrome / Firefox / Safari bookmark exports (PERSONAL_TOOLBAR_FOLDER + nested folders + top-level links)
+ */
+export function parseNetscapeHtmlBoards(html: string): ParsedImportBoard[] {
+  const root: FolderNode = { title: 'Root', items: [], children: [] };
+  const stack: FolderNode[] = [root];
+  let pendingFolder: FolderNode | null = null;
+
+  const tokenRegex =
+    /<DL[^>]*>|<\/DL>|<H3[^>]*>([\s\S]*?)<\/H3>|<A\b[^>]*\bHREF\s*=\s*"([^"]+)"[^>]*>([\s\S]*?)<\/A>/gi;
+
+  let match: RegExpExecArray | null;
+  while ((match = tokenRegex.exec(html)) !== null) {
+    const token = match[0];
+    if (/^<DL/i.test(token)) {
+      if (pendingFolder) {
+        stack.push(pendingFolder);
+        pendingFolder = null;
+      }
+    } else if (/^<\/DL/i.test(token)) {
+      pendingFolder = null;
+      if (stack.length > 1) {
+        stack.pop();
+      }
+    } else if (match[1] !== undefined) {
+      const title = decodeHtmlEntities(match[1]).slice(0, 60) || 'Imported';
+      const node: FolderNode = { title, items: [], children: [] };
+      stack[stack.length - 1].children.push(node);
+      pendingFolder = node;
+    } else if (match[2] !== undefined) {
+      const rawUrl = match[2].trim();
+      if (!isSafeHttpUrl(rawUrl)) continue;
+      const title = decodeHtmlEntities(match[3]).slice(0, 120) || rawUrl;
+      stack[stack.length - 1].items.push({
+        id: crypto.randomUUID(),
+        title,
+        url: rawUrl,
+        icon: { type: 'auto', value: '' },
+      });
+    }
+  }
+
+  function collectLists(
+    node: FolderNode,
+    prefix: string,
+  ): { title: string; items: BookmarkItem[] }[] {
+    const out: { title: string; items: BookmarkItem[] }[] = [];
+    const label = prefix ? `${prefix} / ${node.title}` : node.title;
+    if (node.items.length > 0) {
+      out.push({ title: label.slice(0, 80), items: node.items });
+    }
+    for (const child of node.children) {
+      out.push(...collectLists(child, label));
+    }
+    return out;
+  }
+
+  const boards: ParsedImportBoard[] = [];
+
+  // Check if top-level children represent Boards (have child folders) vs flat Lists
+  const hasNestedBoards = root.children.some((c) => c.children.length > 0);
+
+  if (hasNestedBoards) {
+    for (const boardNode of root.children) {
+      const lists: { title: string; items: BookmarkItem[] }[] = [];
+      if (boardNode.items.length > 0) {
+        lists.push({ title: boardNode.title.slice(0, 80), items: boardNode.items });
+      }
+      for (const child of boardNode.children) {
+        lists.push(...collectLists(child, ''));
+      }
+      if (lists.length > 0) {
+        boards.push({ title: boardNode.title.slice(0, 60), lists });
+      }
+    }
+    if (root.items.length > 0) {
+      boards.push({
+        title: 'Imported',
+        lists: [{ title: 'Bookmarks', items: root.items }],
+      });
+    }
+  } else {
+    const lists: { title: string; items: BookmarkItem[] }[] = [];
+    if (root.items.length > 0) {
+      lists.push({ title: 'Imported', items: root.items });
+    }
+    for (const child of root.children) {
+      if (child.items.length > 0) {
+        lists.push({ title: child.title.slice(0, 80), items: child.items });
+      }
+    }
+    if (lists.length > 0) {
+      boards.push({ title: 'Imported', lists });
+    }
+  }
+
+  return boards;
+}
+
+/**
+ * Legacy flat-list helper kept for compatibility and simple HTML snippets.
+ */
+export function parseNetscapeHtml(html: string): { title: string; items: BookmarkItem[] }[] {
+  return parseNetscapeHtmlBoards(html).flatMap((b) => b.lists);
+}
+
+export function createToolsRouter(
+  storage: UserStorageService,
+  authService: AuthService,
+  config: AppConfig,
+  faviconCache = new FaviconCacheService(storage),
+): Router {
+  const router = Router();
+  const requireAuth = createRequireAuth(authService, config);
+
+  // GET /api/favicon?domain=example.com — global host-keyed cache shared across all users
+  router.get('/favicon', async (req: AuthenticatedRequest, res: Response) => {
+    const domain = String(req.query.domain ?? '')
+      .trim()
+      .toLowerCase();
+    if (!DOMAIN_REGEX.test(domain)) {
+      res.status(400).json({ error: 'Invalid domain' });
+      return;
+    }
+
+    try {
+      const result = await faviconCache.getFavicon(domain);
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      if (result.status === 'miss') {
+        const label = String(req.query.label ?? '').slice(0, 4);
+        const { svg, etag } = buildMonogramSvg(domain, label);
+        res.setHeader('ETag', etag);
+        res.setHeader('Cache-Control', 'public, max-age=604800');
+        if (req.get('If-None-Match') === etag) {
+          res.status(304).end();
+          return;
+        }
+        res.setHeader('Content-Type', 'image/svg+xml; charset=utf-8');
+        res.send(svg);
+        return;
+      }
+
+      res.setHeader('ETag', result.etag);
+      res.setHeader('Cache-Control', 'public, max-age=604800, immutable');
+      if (req.get('If-None-Match') === result.etag) {
+        res.status(304).end();
+        return;
+      }
+
+      res.setHeader('Content-Type', result.mime);
+      res.send(result.buffer);
+    } catch (err) {
+      if (err instanceof SsrfError) {
+        res.status(400).json({ error: err.message });
+        return;
+      }
+      res.status(404).end();
+    }
+  });
+
+  router.use(requireAuth);
+
+  // POST /api/favicon/refresh — clears global favicon cache on demand (admin only)
+  router.post('/favicon/refresh', async (req: AuthenticatedRequest, res: Response) => {
+    if (req.user?.role !== 'admin') {
+      res.status(403).json({ error: 'Admin privileges required to refresh the global icon cache' });
+      return;
+    }
+    const result = await faviconCache.clearCache();
+    res.json(result);
+  });
+
+  // POST /api/user-icons/upload — per-user custom icon upload (never modifies global cache)
+  // TODO(security): Integrate optional antivirus/malware scanning sandbox for uploaded files in production.
+  router.post('/user-icons/upload', async (req: AuthenticatedRequest, res: Response) => {
+    const parsed = uploadIconSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid icon upload payload' });
+      return;
+    }
+
+    const stripped = parsed.data.dataBase64.replace(/^data:[^;]+;base64,/i, '');
+    const buffer = Buffer.from(stripped, 'base64');
+    if (buffer.length === 0 || buffer.length > MAX_UPLOAD_ICON_BYTES) {
+      res.status(400).json({ error: 'Icon file must be between 1 byte and 512 KB' });
+      return;
+    }
+
+    const mime = detectImageContentType(buffer);
+    if (!mime) {
+      res
+        .status(400)
+        .json({ error: 'Unsupported icon format (allowed: PNG, ICO, GIF, JPEG, WebP)' });
+      return;
+    }
+
+    const userId = req.user!.id;
+    const iconId = crypto.randomUUID();
+    const saved = await storage.withLock(`user:${userId}`, async () => {
+      const existingCount = await storage.countUserIcons(userId);
+      if (existingCount >= MAX_USER_UPLOADED_ICONS) {
+        return false;
+      }
+      await storage.writeUserIcon(userId, iconId, buffer, mime);
+      return true;
+    });
+    if (!saved) {
+      res
+        .status(400)
+        .json({ error: `Uploaded icon limit reached (${MAX_USER_UPLOADED_ICONS} max per user)` });
+      return;
+    }
+    res.status(201).json({ iconId, mime });
+  });
+
+  // GET /api/user-icons/proxy?url=... — per-user alternative icon URL (bypasses global host cache)
+  router.get('/user-icons/proxy', async (req: AuthenticatedRequest, res: Response) => {
+    const rawUrl = String(req.query.url ?? '').trim();
+    if (!isSafeHttpUrl(rawUrl)) {
+      res.status(400).json({ error: 'Invalid http(s) icon URL' });
+      return;
+    }
+
+    try {
+      const { buffer } = await safeFetchBytes(rawUrl, {
+        maxBytes: MAX_UPLOAD_ICON_BYTES,
+        timeoutMs: 3000,
+      });
+      const mime = detectImageContentType(buffer);
+      if (!mime) {
+        res.status(400).json({ error: 'URL did not return a supported image format' });
+        return;
+      }
+      res.setHeader('Content-Type', mime);
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Cache-Control', 'private, max-age=86400');
+      res.send(buffer);
+    } catch (err) {
+      if (err instanceof SsrfError) {
+        res.status(400).json({ error: err.message });
+        return;
+      }
+      res.status(404).end();
+    }
+  });
+
+  // GET /api/user-icons/:iconId — serves a user's own uploaded icon only
+  router.get('/user-icons/:iconId', async (req: AuthenticatedRequest, res: Response) => {
+    const iconId = String(req.params.iconId ?? '');
+    if (!UUID_REGEX.test(iconId)) {
+      res.status(400).json({ error: 'Invalid icon ID' });
+      return;
+    }
+    const icon = await storage.readUserIcon(req.user!.id, iconId);
+    if (!icon) {
+      res.status(404).json({ error: 'Icon not found' });
+      return;
+    }
+    res.setHeader('Content-Type', icon.mime);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'private, max-age=604800, immutable');
+    res.send(icon.buffer);
+  });
+
+  // GET /api/metadata?url=https://example.com
+  router.get('/metadata', async (req: AuthenticatedRequest, res: Response) => {
+    const rawUrl = String(req.query.url ?? '').trim();
+    if (!isSafeHttpUrl(rawUrl)) {
+      res.status(400).json({ error: 'Invalid http(s) URL' });
+      return;
+    }
+
+    try {
+      const { buffer } = await safeFetchBytes(rawUrl, {
+        maxBytes: 128 * 1024,
+        timeoutMs: 3000,
+      });
+      const title = extractHtmlTitle(buffer.toString('utf-8'));
+      res.json({ title });
+    } catch (err) {
+      if (err instanceof SsrfError) {
+        res.status(400).json({ error: err.message });
+        return;
+      }
+      res.json({ title: null });
+    }
+  });
+
+  // GET /api/export?format=json|html
+  router.get('/export', async (req: AuthenticatedRequest, res: Response) => {
+    const format = String(req.query.format ?? 'json').toLowerCase();
+    const userId = req.user!.id;
+    const result = await storage.readWorkspace(userId);
+    if (!result) {
+      res.status(404).json({ error: 'Workspace not found' });
+      return;
+    }
+
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    if (format === 'html') {
+      const html = buildNetscapeHtmlFromWorkspace(result.workspace);
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      res.setHeader('Content-Disposition', 'attachment; filename="sbm-bookmarks.html"');
+      res.send(html);
+      return;
+    }
+
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="sbm-backup.json"');
+    res.send(`${JSON.stringify(result.workspace, null, 2)}\n`);
+  });
+
+  // POST /api/import — import JSON backup or Netscape HTML (multi-board or Chrome)
+  router.post('/import', async (req: AuthenticatedRequest, res: Response) => {
+    const parsed = importBodySchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid import payload' });
+      return;
+    }
+
+    const userId = req.user!.id;
+    let importedBoards: ParsedImportBoard[] = [];
+
+    if (parsed.data.format === 'html') {
+      importedBoards = parseNetscapeHtmlBoards(parsed.data.content);
+    } else {
+      try {
+        const json = JSON.parse(parsed.data.content) as {
+          lists?: Record<string, Partial<BookmarkList>>;
+        };
+        const lists: { title: string; color?: string; items: BookmarkItem[] }[] = [];
+        if (json.lists && typeof json.lists === 'object') {
+          for (const rawList of Object.values(json.lists)) {
+            if (!rawList || typeof rawList.title !== 'string' || !Array.isArray(rawList.items)) {
+              continue;
+            }
+            const safeItems: BookmarkItem[] = rawList.items
+              .filter((it) => it && typeof it.url === 'string' && isSafeHttpUrl(it.url))
+              .map((it) => ({
+                id: crypto.randomUUID(),
+                title: String(it.title ?? it.url).slice(0, 120),
+                url: it.url,
+                icon: { type: 'auto', value: '' },
+              }));
+            if (safeItems.length > 0) {
+              lists.push({
+                title: rawList.title.slice(0, 80),
+                color: typeof rawList.color === 'string' ? rawList.color : '#3b82f6',
+                items: safeItems,
+              });
+            }
+          }
+        }
+        if (lists.length > 0) {
+          importedBoards = [{ title: 'Imported', lists }];
+        }
+      } catch {
+        res.status(400).json({ error: 'Invalid JSON backup format' });
+        return;
+      }
+    }
+
+    if (importedBoards.length === 0) {
+      res.status(400).json({ error: 'No valid bookmarks found to import' });
+      return;
+    }
+
+    const summary = await storage.withLock(`user:${userId}`, async () => {
+      const current = await storage.readUserConfig(userId);
+      if (!current) return null;
+
+      const nextBoards: Board[] = [...current.boards];
+      let addedBoards = 0;
+      let addedLists = 0;
+      let addedBookmarks = 0;
+      let lastCreatedBoardId = current.activeBoardId;
+
+      const createAsNewBoards =
+        importedBoards.length > 1 ||
+        (importedBoards.length === 1 && importedBoards[0].title !== 'Imported');
+
+      for (const boardGroup of importedBoards) {
+        if (createAsNewBoards && nextBoards.length < 30) {
+          const columns: string[][] = Array.from({ length: current.columnCount }, () => []);
+          let colCursor = 0;
+          for (const group of boardGroup.lists.slice(0, 100)) {
+            const list: BookmarkList = {
+              id: crypto.randomUUID(),
+              title: group.title,
+              color: /^#[0-9a-fA-F]{6}$/.test(group.color ?? '')
+                ? group.color!
+                : IMPORT_COLORS[addedLists % IMPORT_COLORS.length],
+              icon: { type: 'auto', value: '' },
+              collapsed: false,
+              items: group.items.slice(0, 500),
+            };
+            await storage.writeList(userId, list);
+            columns[colCursor % columns.length].push(list.id);
+            colCursor += 1;
+            addedLists += 1;
+            addedBookmarks += list.items.length;
+          }
+          const newBoard: Board = {
+            id: crypto.randomUUID(),
+            title: boardGroup.title.slice(0, 60),
+            columns,
+          };
+          nextBoards.push(newBoard);
+          lastCreatedBoardId = newBoard.id;
+          addedBoards += 1;
+        } else {
+          // Append into active board
+          const activeIdx = Math.max(
+            0,
+            nextBoards.findIndex((b) => b.id === current.activeBoardId),
+          );
+          const board = nextBoards[activeIdx];
+          const nextColumns = board.columns.map((c) => [...c]);
+          for (const group of boardGroup.lists.slice(0, 100)) {
+            const list: BookmarkList = {
+              id: crypto.randomUUID(),
+              title: group.title,
+              color: /^#[0-9a-fA-F]{6}$/.test(group.color ?? '')
+                ? group.color!
+                : IMPORT_COLORS[addedLists % IMPORT_COLORS.length],
+              icon: { type: 'auto', value: '' },
+              collapsed: false,
+              items: group.items.slice(0, 500),
+            };
+            await storage.writeList(userId, list);
+            nextColumns[addedLists % nextColumns.length].push(list.id);
+            addedLists += 1;
+            addedBookmarks += list.items.length;
+          }
+          nextBoards[activeIdx] = { ...board, columns: nextColumns };
+        }
+      }
+
+      await storage.writeUserConfig(userId, {
+        ...current,
+        activeBoardId: lastCreatedBoardId,
+        boards: nextBoards,
+      });
+
+      return {
+        importedBoards: addedBoards,
+        importedLists: addedLists,
+        importedBookmarks: addedBookmarks,
+      };
+    });
+
+    if (!summary) {
+      res.status(404).json({ error: 'Workspace not found' });
+      return;
+    }
+    res.status(201).json(summary);
+  });
+
+  return router;
+}

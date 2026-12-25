@@ -1,0 +1,210 @@
+import crypto from 'node:crypto';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import request from 'supertest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { createApp } from '../app.js';
+import { loadConfig } from '../config.js';
+
+describe('Workspace, Boards & Lists API', () => {
+  let tmpDir: string;
+
+  beforeEach(async () => {
+    tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'sbm-workspace-test-'));
+  });
+
+  afterEach(async () => {
+    await fs.rm(tmpDir, { recursive: true, force: true });
+  });
+
+  async function createAuthenticatedAgent(app: Parameters<typeof request>[0], username: string) {
+    const agent = request.agent(app);
+    const csrf1 = (await agent.get('/api/auth/csrf')).body.csrfToken as string;
+    const reg = await agent
+      .post('/api/auth/register')
+      .set('X-CSRF-Token', csrf1)
+      .send({ username, password: 'strong-password-123' });
+    expect(reg.status).toBe(201);
+    const csrf = (await agent.get('/api/auth/csrf')).body.csrfToken as string;
+    return { agent, csrf };
+  }
+
+  it('loads workspace with ETag/304 and enforces per-user isolation', async () => {
+    const config = loadConfig({
+      nodeEnv: 'test',
+      host: '127.0.0.1',
+      dataDir: tmpDir,
+      registrationMode: 'open',
+    });
+    const { app } = await createApp(config);
+
+    // Unauthenticated request rejected
+    const unauth = await request(app).get('/api/workspace');
+    expect(unauth.status).toBe(401);
+
+    const { agent: alice, csrf: aliceCsrf } = await createAuthenticatedAgent(app, 'alice');
+    const { agent: bob, csrf: bobCsrf } = await createAuthenticatedAgent(app, 'bob');
+
+    const ws1 = await alice.get('/api/workspace');
+    expect(ws1.status).toBe(200);
+    expect(ws1.headers.etag).toBeTruthy();
+    expect(ws1.body.config.boards).toHaveLength(1);
+
+    // ETag match returns 304
+    const ws304 = await alice.get('/api/workspace').set('If-None-Match', ws1.headers.etag);
+    expect(ws304.status).toBe(304);
+
+    // Bob cannot modify or delete Alice's list
+    const aliceListId = Object.keys(ws1.body.lists)[0];
+    const bobPatch = await bob
+      .patch(`/api/lists/${aliceListId}`)
+      .set('X-CSRF-Token', bobCsrf)
+      .send({ title: 'Hacked' });
+    expect(bobPatch.status).toBe(404);
+
+    const bobDelete = await bob.delete(`/api/lists/${aliceListId}`).set('X-CSRF-Token', bobCsrf);
+    expect(bobDelete.status).toBe(404);
+
+    // Alice can update her own list
+    const alicePatch = await alice
+      .patch(`/api/lists/${aliceListId}`)
+      .set('X-CSRF-Token', aliceCsrf)
+      .send({ title: 'My List', collapsed: true });
+    expect(alicePatch.status).toBe(200);
+    expect(alicePatch.body.list.title).toBe('My List');
+    expect(alicePatch.body.list.collapsed).toBe(true);
+  });
+
+  it('supports boards CRUD, column resizing, lists CRUD, and atomic cross-list move-item', async () => {
+    const config = loadConfig({
+      nodeEnv: 'test',
+      host: '127.0.0.1',
+      dataDir: tmpDir,
+      registrationMode: 'open',
+    });
+    const { app } = await createApp(config);
+    const { agent, csrf } = await createAuthenticatedAgent(app, 'alice');
+
+    // Create a second board
+    const createBoard = await agent
+      .post('/api/boards')
+      .set('X-CSRF-Token', csrf)
+      .send({ title: 'Work' });
+    expect(createBoard.status).toBe(201);
+    const workBoardId = createBoard.body.board.id as string;
+
+    // Rename board
+    const patchBoard = await agent
+      .patch(`/api/boards/${workBoardId}`)
+      .set('X-CSRF-Token', csrf)
+      .send({ title: 'Work & Ops' });
+    expect(patchBoard.status).toBe(200);
+    expect(patchBoard.body.board.title).toBe('Work & Ops');
+
+    // Create two lists on the Work board
+    const itemId = crypto.randomUUID();
+    const listARes = await agent
+      .post('/api/lists')
+      .set('X-CSRF-Token', csrf)
+      .send({
+        boardId: workBoardId,
+        columnIndex: 0,
+        title: 'List A',
+        color: '#ef4444',
+        items: [{ id: itemId, title: 'Docs', url: 'https://example.com/docs' }],
+      });
+    expect(listARes.status).toBe(201);
+    const listAId = listARes.body.list.id as string;
+
+    const listBRes = await agent.post('/api/lists').set('X-CSRF-Token', csrf).send({
+      boardId: workBoardId,
+      columnIndex: 1,
+      title: 'List B',
+      color: '#10b981',
+    });
+    expect(listBRes.status).toBe(201);
+    const listBId = listBRes.body.list.id as string;
+
+    // Move item from List A to List B
+    const moveRes = await agent.post('/api/lists/move-item').set('X-CSRF-Token', csrf).send({
+      sourceListId: listAId,
+      targetListId: listBId,
+      itemId,
+      targetIndex: 0,
+    });
+    expect(moveRes.status).toBe(200);
+    expect(moveRes.body.sourceList.items).toHaveLength(0);
+    expect(moveRes.body.targetList.items).toHaveLength(1);
+    expect(moveRes.body.targetList.items[0].id).toBe(itemId);
+
+    // Resize columns via /api/config
+    const cfgRes = await agent
+      .patch('/api/config')
+      .set('X-CSRF-Token', csrf)
+      .send({ theme: 'dark', columnCount: 2 });
+    expect(cfgRes.status).toBe(200);
+    expect(cfgRes.body.config.theme).toBe('dark');
+    expect(cfgRes.body.config.columnCount).toBe(2);
+
+    // Delete List A
+    const delList = await agent.delete(`/api/lists/${listAId}`).set('X-CSRF-Token', csrf);
+    expect(delList.status).toBe(200);
+
+    // Delete Work board
+    const delBoard = await agent.delete(`/api/boards/${workBoardId}`).set('X-CSRF-Token', csrf);
+    expect(delBoard.status).toBe(200);
+    expect(delBoard.body.config.boards).toHaveLength(1);
+
+    // Cannot delete last remaining board
+    const lastBoardId = delBoard.body.config.boards[0].id as string;
+    const delLast = await agent.delete(`/api/boards/${lastBoardId}`).set('X-CSRF-Token', csrf);
+    expect(delLast.status).toBe(400);
+  });
+
+  it('rejects path-traversal and invalid UUIDs in route params', async () => {
+    const config = loadConfig({
+      nodeEnv: 'test',
+      host: '127.0.0.1',
+      dataDir: tmpDir,
+      registrationMode: 'open',
+    });
+    const { app } = await createApp(config);
+    const { agent, csrf } = await createAuthenticatedAgent(app, 'alice');
+
+    const badList = await agent
+      .patch('/api/lists/not-a-uuid')
+      .set('X-CSRF-Token', csrf)
+      .send({ title: 'X' });
+    expect(badList.status).toBe(400);
+
+    const badBoard = await agent.delete('/api/boards/not-a-uuid').set('X-CSRF-Token', csrf);
+    expect(badBoard.status).toBe(400);
+
+    const badConfig = await agent
+      .patch('/api/config')
+      .set('X-CSRF-Token', csrf)
+      .send({ columnCount: 99 });
+    expect(badConfig.status).toBe(400);
+
+    const missingBoard = await agent
+      .patch(`/api/boards/${crypto.randomUUID()}`)
+      .set('X-CSRF-Token', csrf)
+      .send({ title: 'Ghost' });
+    expect(missingBoard.status).toBe(404);
+
+    const badListPost = await agent
+      .post('/api/lists')
+      .set('X-CSRF-Token', csrf)
+      .send({ title: '' });
+    expect(badListPost.status).toBe(400);
+
+    const missingMove = await agent.post('/api/lists/move-item').set('X-CSRF-Token', csrf).send({
+      sourceListId: crypto.randomUUID(),
+      targetListId: crypto.randomUUID(),
+      itemId: crypto.randomUUID(),
+      targetIndex: 0,
+    });
+    expect(missingMove.status).toBe(404);
+  });
+});

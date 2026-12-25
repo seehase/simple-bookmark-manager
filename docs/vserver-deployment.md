@@ -1,0 +1,125 @@
+# vServer Deployment Guide (Docker + GHCR + HTTPS)
+
+This guide explains how to deploy **SBM (SimpleBookmarkManager)** on a Linux vServer using pre-built multi-architecture (`linux/amd64` and `linux/arm64`) images from **GitHub Container Registry (`ghcr.io`)**.
+
+## 1. Publish the Container Image
+
+Images are published automatically to `ghcr.io/<owner>/simple-bookmark-manager` by `.github/workflows/release.yml`:
+
+- **Automatic**: Merge changes into `main` and merge the generated `release-please` PR to publish both `:latest` and the SemVer tag (e.g., `:v0.2.0`).
+- **Manual**: Go to **GitHub → Actions → Release → Run workflow** to publish `:latest` (and an optional custom tag) on demand.
+
+If your repository is **private**, create a GitHub Personal Access Token (classic) with `read:packages` scope and sign in once on your vServer:
+
+```bash
+echo "<YOUR_GITHUB_PAT>" | docker login ghcr.io -u <YOUR_GITHUB_USERNAME> --password-stdin
+```
+
+If your package is **public**, no login is required.
+
+## 2. Configure the vServer (`/opt/sbm`)
+
+Connect via SSH and create the deployment folder and data directory:
+
+```bash
+sudo mkdir -p /opt/sbm/data
+sudo chown -R 1000:1000 /opt/sbm/data
+cd /opt/sbm
+```
+
+Create `/opt/sbm/docker-compose.yml`:
+
+```yaml
+services:
+  sbm:
+    image: ghcr.io/seehase/simple-bookmark-manager:latest
+    container_name: simple-bookmark-manager
+    restart: unless-stopped
+    ports:
+      - '127.0.0.1:8333:3333'
+    environment:
+      - NODE_ENV=production
+      - PORT=3333
+      - DATA_DIR=/data
+      - REGISTRATION_MODE=invite
+      - INVITE_EXPIRY_DAYS=7
+      - COOKIE_SECURE=true
+      - CORS_ORIGIN=https://bookmarks.yourdomain.com
+    volumes:
+      - ./data:/data
+```
+
+> **Security notes**:
+>
+> - Binding `127.0.0.1:8333:3333` keeps SBM private on localhost so all external traffic goes through your HTTPS reverse proxy.
+> - `COOKIE_SECURE=true` enforces HTTPS-only `__Host-` session cookies.
+> - `REGISTRATION_MODE=invite` blocks open bot signups on the public internet.
+
+Start SBM:
+
+```bash
+docker compose pull
+docker compose up -d
+docker compose logs -f
+```
+
+Verify locally on the vServer:
+
+```bash
+curl http://127.0.0.1:8333/api/health
+```
+
+## 3. Configure HTTPS Reverse Proxy
+
+Point your DNS `A`/`AAAA` record (e.g., `bookmarks.yourdomain.com`) to your vServer IP, then configure your reverse proxy:
+
+### Option A: Caddy (Automatic Let's Encrypt TLS)
+
+```caddyfile
+bookmarks.yourdomain.com {
+    reverse_proxy 127.0.0.1:8333
+}
+```
+
+### Option B: Nginx (with Certbot / Let's Encrypt)
+
+```nginx
+server {
+    listen 443 ssl http2;
+    server_name bookmarks.yourdomain.com;
+
+    ssl_certificate     /etc/letsencrypt/live/bookmarks.yourdomain.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/bookmarks.yourdomain.com/privkey.pem;
+
+    client_max_body_size 2m;
+
+    location / {
+        proxy_pass http://127.0.0.1:8333;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}
+```
+
+## 4. First Login (Invite Bootstrap)
+
+1. Open `https://bookmarks.yourdomain.com`.
+2. Switch to **Create Account** and click **Generate Initial Invite Code** (available only while `/data` has zero users).
+3. Create your admin account. To add other users later, go to **User Menu → Invite Users**.
+
+## 5. Updates, Rollbacks & Backups
+
+- **Update to latest**:
+
+  ```bash
+  cd /opt/sbm && docker compose pull && docker compose up -d
+  ```
+
+- **Rollback to a specific version**: Change the `image:` tag in `docker-compose.yml` from `:latest` to a release tag (e.g., `:v0.1.0`) and run `docker compose up -d`.
+- **Backups**: All accounts, boards, lists, invites, and uploaded user icons live in `/opt/sbm/data`. Back up that folder (excluding `/opt/sbm/data/cache` if you want smaller archives):
+
+  ```bash
+  tar --exclude='cache' -czf sbm-backup-$(date +%F).tar.gz -C /opt/sbm data
+  ```
