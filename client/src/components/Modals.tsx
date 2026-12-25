@@ -3,6 +3,7 @@ import { Upload, X } from 'lucide-react';
 import {
   ALLOWED_LUCIDE_ICONS,
   isSafeHttpUrl,
+  type Board,
   type FontSizeOption,
   type IconConfig,
   type SearchEngine,
@@ -858,6 +859,161 @@ export function AboutModal({
           </button>
         </div>
       </div>
+    </ModalShell>
+  );
+}
+
+export function TransferListModal({
+  listTitle,
+  boards,
+  currentBoardId,
+  onTransfer,
+  onClose,
+}: {
+  listTitle: string;
+  boards: Board[];
+  currentBoardId: string;
+  onTransfer: (data: {
+    targetBoardId: string;
+    mode: 'move' | 'copy';
+    targetColumnIndex: number;
+  }) => void;
+  onClose: () => void;
+}) {
+  const otherBoards = boards.filter((b) => b.id !== currentBoardId);
+  const [mode, setMode] = useState<'move' | 'copy'>(otherBoards.length > 0 ? 'move' : 'copy');
+  const availableBoards = mode === 'move' ? otherBoards : boards;
+  const [targetBoardId, setTargetBoardId] = useState(
+    availableBoards[0]?.id ?? boards[0]?.id ?? currentBoardId,
+  );
+  const [targetColumnIndex, setTargetColumnIndex] = useState(0);
+
+  const selectedBoard =
+    availableBoards.find((b) => b.id === targetBoardId) ?? availableBoards[0] ?? boards[0];
+  const columnCount = Math.max(1, selectedBoard?.columns.length ?? 1);
+
+  function handleModeChange(nextMode: 'move' | 'copy') {
+    setMode(nextMode);
+    const nextOptions = nextMode === 'move' ? otherBoards : boards;
+    if (!nextOptions.some((b) => b.id === targetBoardId) && nextOptions[0]) {
+      setTargetBoardId(nextOptions[0].id);
+      setTargetColumnIndex(0);
+    }
+  }
+
+  function handleSubmit(e: FormEvent) {
+    e.preventDefault();
+    if (!selectedBoard) return;
+    onTransfer({
+      targetBoardId: selectedBoard.id,
+      mode,
+      targetColumnIndex: Math.min(targetColumnIndex, columnCount - 1),
+    });
+  }
+
+  return (
+    <ModalShell title={`Move or Copy "${listTitle}"`} onClose={onClose}>
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <div>
+          <span className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">
+            Action
+          </span>
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              disabled={otherBoards.length === 0}
+              onClick={() => handleModeChange('move')}
+              className={`rounded-lg border px-3 py-2 text-xs font-medium transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                mode === 'move'
+                  ? 'border-blue-500 bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300'
+                  : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400'
+              }`}
+            >
+              Move to Board
+            </button>
+            <button
+              type="button"
+              onClick={() => handleModeChange('copy')}
+              className={`rounded-lg border px-3 py-2 text-xs font-medium transition-colors cursor-pointer ${
+                mode === 'copy'
+                  ? 'border-blue-500 bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300'
+                  : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400'
+              }`}
+            >
+              Copy to Board
+            </button>
+          </div>
+          {otherBoards.length === 0 && (
+            <p className="mt-1 text-[11px] text-slate-400">
+              Create another board tab to move lists between boards. You can still copy this list on
+              the current board.
+            </p>
+          )}
+        </div>
+
+        <div>
+          <label
+            htmlFor="transfer-board-select"
+            className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1"
+          >
+            Target Board
+          </label>
+          <select
+            id="transfer-board-select"
+            value={selectedBoard?.id ?? ''}
+            onChange={(e) => {
+              setTargetBoardId(e.target.value);
+              setTargetColumnIndex(0);
+            }}
+            className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm"
+          >
+            {availableBoards.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.title}
+                {b.id === currentBoardId ? ' (current)' : ''}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div>
+          <label
+            htmlFor="transfer-column-select"
+            className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1"
+          >
+            Target Column
+          </label>
+          <select
+            id="transfer-column-select"
+            value={Math.min(targetColumnIndex, columnCount - 1)}
+            onChange={(e) => setTargetColumnIndex(Number(e.target.value))}
+            className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm"
+          >
+            {Array.from({ length: columnCount }, (_, idx) => (
+              <option key={idx} value={idx}>
+                Column {idx + 1}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="flex justify-end gap-2 pt-2">
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-lg border border-slate-300 dark:border-slate-700 px-3 py-1.5 text-sm cursor-pointer"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            disabled={!selectedBoard}
+            className="rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white px-4 py-1.5 text-sm font-medium cursor-pointer"
+          >
+            {mode === 'move' ? 'Move List' : 'Copy List'}
+          </button>
+        </div>
+      </form>
     </ModalShell>
   );
 }

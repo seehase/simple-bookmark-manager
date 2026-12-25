@@ -45,6 +45,7 @@ import {
   BookmarkModal,
   ListModal,
   SettingsModal,
+  TransferListModal,
   type SettingsTab,
 } from './Modals';
 import { UndoToast } from './UndoToast';
@@ -105,6 +106,7 @@ type ModalState =
   | { kind: 'edit-quicklink'; quickLink: QuickLink }
   | { kind: 'add-board' }
   | { kind: 'edit-board'; board: Board }
+  | { kind: 'transfer-list'; list: BookmarkList }
   | { kind: 'settings'; initialTab: SettingsTab }
   | { kind: 'about' };
 
@@ -740,6 +742,7 @@ export function WorkspaceView({
                             ),
                           );
                       }}
+                      onTransferList={() => setModal({ kind: 'transfer-list', list })}
                       onEditList={() => setModal({ kind: 'edit-list', list })}
                       onDeleteList={() => void handleDeleteList(list)}
                       onAddItem={() => setModal({ kind: 'add-item', listId: list.id })}
@@ -823,6 +826,58 @@ export function WorkspaceView({
             modal.kind === 'edit-quicklink' ? modal.quickLink.icon : { type: 'auto', value: '' }
           }
           onSave={(data) => void handleSaveQuickLink(data)}
+          onClose={() => setModal({ kind: 'none' })}
+        />
+      )}
+
+      {modal.kind === 'transfer-list' && (
+        <TransferListModal
+          listTitle={modal.list.title}
+          boards={workspace.config.boards}
+          currentBoardId={activeBoard.id}
+          onTransfer={(data) => {
+            const sourceList = modal.list;
+            const prevBoardId = activeBoard.id;
+            const targetBoardTitle =
+              workspace.config.boards.find((b) => b.id === data.targetBoardId)?.title ?? 'board';
+            setModal({ kind: 'none' });
+            void workspaceApi
+              .transferList(sourceList.id, data)
+              .then(({ list: transferred, config }) => {
+                setWorkspace((prev) =>
+                  prev
+                    ? {
+                        config,
+                        lists: { ...prev.lists, [transferred.id]: transferred },
+                      }
+                    : prev,
+                );
+                showUndo({
+                  message:
+                    data.mode === 'move'
+                      ? `Moved "${sourceList.title}" to "${targetBoardTitle}"`
+                      : `Copied "${sourceList.title}" to "${targetBoardTitle}"`,
+                  undo: async () => {
+                    if (data.mode === 'move') {
+                      const reverted = await workspaceApi.transferList(sourceList.id, {
+                        targetBoardId: prevBoardId,
+                        mode: 'move',
+                        targetColumnIndex: 0,
+                      });
+                      setWorkspace((prev) => (prev ? { ...prev, config: reverted.config } : prev));
+                    } else {
+                      const removed = await workspaceApi.deleteList(transferred.id);
+                      setWorkspace((prev) => {
+                        if (!prev) return prev;
+                        const nextLists = { ...prev.lists };
+                        delete nextLists[transferred.id];
+                        return { config: removed.config, lists: nextLists };
+                      });
+                    }
+                  },
+                });
+              });
+          }}
           onClose={() => setModal({ kind: 'none' })}
         />
       )}

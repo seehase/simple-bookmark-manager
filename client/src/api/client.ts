@@ -237,6 +237,16 @@ export const workspaceApi = {
     });
   },
 
+  transferList(
+    listId: string,
+    payload: { targetBoardId: string; mode: 'move' | 'copy'; targetColumnIndex?: number },
+  ): Promise<{ list: BookmarkList; config: UserConfig }> {
+    return apiFetch<{ list: BookmarkList; config: UserConfig }>(`/api/lists/${listId}/transfer`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
   moveItem(payload: {
     sourceListId: string;
     targetListId: string;

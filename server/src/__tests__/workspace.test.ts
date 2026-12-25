@@ -207,4 +207,76 @@ describe('Workspace, Boards & Lists API', () => {
     });
     expect(missingMove.status).toBe(404);
   });
+
+  it('supports moving and copying a list between boards', async () => {
+    const config = loadConfig({
+      nodeEnv: 'test',
+      host: '127.0.0.1',
+      dataDir: tmpDir,
+      registrationMode: 'open',
+    });
+    const { app } = await createApp(config);
+    const { agent, csrf } = await createAuthenticatedAgent(app, 'alice');
+
+    const initialWs = await agent.get('/api/workspace');
+    const homeBoardId = initialWs.body.config.boards[0].id as string;
+    const sourceListId = initialWs.body.config.boards[0].columns[0][0] as string;
+
+    const workBoardRes = await agent
+      .post('/api/boards')
+      .set('X-CSRF-Token', csrf)
+      .send({ title: 'Work' });
+    expect(workBoardRes.status).toBe(201);
+    const workBoardId = workBoardRes.body.board.id as string;
+
+    // Copy list to Work board (column 1)
+    const copyRes = await agent
+      .post(`/api/lists/${sourceListId}/transfer`)
+      .set('X-CSRF-Token', csrf)
+      .send({ targetBoardId: workBoardId, mode: 'copy', targetColumnIndex: 1 });
+    expect(copyRes.status).toBe(201);
+    const copiedListId = copyRes.body.list.id as string;
+    expect(copiedListId).not.toBe(sourceListId);
+    const workBoardAfterCopy = copyRes.body.config.boards.find(
+      (b: { id: string }) => b.id === workBoardId,
+    );
+    expect(workBoardAfterCopy.columns[1]).toContain(copiedListId);
+    const homeBoardAfterCopy = copyRes.body.config.boards.find(
+      (b: { id: string }) => b.id === homeBoardId,
+    );
+    expect(homeBoardAfterCopy.columns[0]).toContain(sourceListId);
+
+    // Move original list to Work board (column 0)
+    const moveRes = await agent
+      .post(`/api/lists/${sourceListId}/transfer`)
+      .set('X-CSRF-Token', csrf)
+      .send({ targetBoardId: workBoardId, mode: 'move', targetColumnIndex: 0 });
+    expect(moveRes.status).toBe(200);
+    const homeBoardAfterMove = moveRes.body.config.boards.find(
+      (b: { id: string }) => b.id === homeBoardId,
+    );
+    expect(homeBoardAfterMove.columns.flat()).not.toContain(sourceListId);
+    const workBoardAfterMove = moveRes.body.config.boards.find(
+      (b: { id: string }) => b.id === workBoardId,
+    );
+    expect(workBoardAfterMove.columns[0]).toContain(sourceListId);
+
+    // Invalid IDs / missing target board rejected cleanly
+    expect(
+      (
+        await agent
+          .post('/api/lists/not-a-uuid/transfer')
+          .set('X-CSRF-Token', csrf)
+          .send({ targetBoardId: workBoardId, mode: 'move' })
+      ).status,
+    ).toBe(400);
+    expect(
+      (
+        await agent
+          .post(`/api/lists/${sourceListId}/transfer`)
+          .set('X-CSRF-Token', csrf)
+          .send({ targetBoardId: crypto.randomUUID(), mode: 'move' })
+      ).status,
+    ).toBe(404);
+  });
 });

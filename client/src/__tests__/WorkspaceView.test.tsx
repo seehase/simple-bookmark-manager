@@ -187,6 +187,36 @@ function mockWorkspaceFetch(ws: WorkspacePayload) {
       ws.config.boards[0].columns[0].push(newList.id);
       return new Response(JSON.stringify({ list: newList, config: ws.config }), { status: 201 });
     }
+    if (url.startsWith('/api/lists/') && url.endsWith('/transfer') && method === 'POST') {
+      const listId = url.split('/')[3]!;
+      const body = JSON.parse(String(init?.body)) as {
+        targetBoardId: string;
+        mode: 'move' | 'copy';
+        targetColumnIndex?: number;
+      };
+      const existing = ws.lists[listId];
+      const colIdx = body.targetColumnIndex ?? 0;
+      if (body.mode === 'move') {
+        ws.config.boards = ws.config.boards.map((b) => {
+          const cleaned = b.columns.map((c) => c.filter((id) => id !== listId));
+          if (b.id !== body.targetBoardId) return { ...b, columns: cleaned };
+          cleaned[colIdx] = [...(cleaned[colIdx] ?? []), listId];
+          return { ...b, columns: cleaned };
+        });
+        return new Response(JSON.stringify({ list: existing, config: ws.config }), { status: 200 });
+      }
+      const copied = {
+        ...existing,
+        id: `00000000-0000-4000-8000-000000000${seq++}`,
+      };
+      ws.lists[copied.id] = copied;
+      ws.config.boards = ws.config.boards.map((b) => {
+        if (b.id !== body.targetBoardId) return b;
+        const nextCols = b.columns.map((c, idx) => (idx === colIdx ? [...c, copied.id] : c));
+        return { ...b, columns: nextCols };
+      });
+      return new Response(JSON.stringify({ list: copied, config: ws.config }), { status: 201 });
+    }
     if (url.startsWith('/api/lists/') && method === 'PATCH') {
       const listId = url.split('/').pop()!;
       const patch = JSON.parse(String(init?.body));
@@ -348,8 +378,39 @@ describe('WorkspaceView', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
     await waitFor(() => expect(screen.getByRole('button', { name: 'Work Ops' })).toBeTruthy());
 
+    // Switch back to Home, copy Dev list to Work Ops, then move News list to Work Ops & undo
+    fireEvent.click(screen.getByRole('button', { name: 'Home' }));
+    await waitFor(() => expect(screen.getByLabelText(/Move or copy list Dev/i)).toBeTruthy());
+    fireEvent.click(screen.getByLabelText(/Move or copy list Dev/i));
+    fireEvent.click(screen.getByRole('button', { name: /Copy to Board/i }));
+    fireEvent.change(screen.getByLabelText(/Target Board/i), {
+      target: { value: ws.config.boards[0].id },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Move to Board/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Copy to Board/i }));
+    fireEvent.change(screen.getByLabelText(/Target Board/i), {
+      target: { value: ws.config.boards[1].id },
+    });
+    fireEvent.change(screen.getByLabelText(/Target Column/i), { target: { value: '1' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Copy List$/i }));
+    await waitFor(() => expect(screen.getByText(/Copied "Dev" to "Work Ops"/i)).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: /Undo/i }));
+
+    fireEvent.click(screen.getByLabelText(/Move or copy list News/i));
+    fireEvent.click(screen.getByRole('button', { name: /^Move List$/i }));
+    await waitFor(() => expect(screen.getByText(/Moved "News" to "Work Ops"/i)).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: /Undo/i }));
+    await waitFor(() => expect(screen.getByText('News')).toBeTruthy());
+
+    fireEvent.click(screen.getByRole('button', { name: 'Work Ops' }));
+    await waitFor(() => expect(screen.getByLabelText(/Delete board Work Ops/i)).toBeTruthy());
     fireEvent.click(screen.getByLabelText(/Delete board Work Ops/i));
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Work Ops' })).toBeNull());
+
+    // Single-board TransferListModal state (Copy only + Cancel)
+    fireEvent.click(screen.getByLabelText(/Move or copy list Dev/i));
+    expect(screen.getByText(/Create another board tab/i)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /^Cancel$/i }));
 
     // Open Settings via User Menu, change Appearance & Preferences values, save
     fireEvent.click(screen.getByLabelText(/User menu/i));

@@ -69,6 +69,12 @@ const moveItemSchema = z.object({
   targetIndex: z.number().int().min(0).max(500),
 });
 
+const transferListSchema = z.object({
+  targetBoardId: uuidSchema,
+  mode: z.enum(['move', 'copy']),
+  targetColumnIndex: z.number().int().min(0).max(5).default(0),
+});
+
 function resizeColumns(columns: string[][], targetCount: number): string[][] {
   const next: string[][] = Array.from({ length: targetCount }, (_, i) => [...(columns[i] ?? [])]);
   for (let i = targetCount; i < columns.length; i += 1) {
@@ -387,6 +393,78 @@ export function createWorkspaceRouter(
       return;
     }
     res.json(result);
+  });
+
+  // POST /api/lists/:listId/transfer — move or copy a list to another board tab
+  router.post('/lists/:listId/transfer', async (req: AuthenticatedRequest, res: Response) => {
+    const listId = String(req.params.listId ?? '');
+    if (!UUID_REGEX.test(listId)) {
+      res.status(400).json({ error: 'Invalid list ID' });
+      return;
+    }
+    const parsed = transferListSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Invalid transfer data' });
+      return;
+    }
+
+    const userId = req.user!.id;
+    const { targetBoardId, mode, targetColumnIndex } = parsed.data;
+
+    const result = await storage.withLock(`user:${userId}`, async () => {
+      const [existing, currentConfig] = await Promise.all([
+        storage.readList(userId, listId),
+        storage.readUserConfig(userId),
+      ]);
+      if (!existing) return { error: 'List not found', status: 404 as const };
+      if (!currentConfig) return { error: 'Config not found', status: 404 as const };
+
+      const targetBoardExists = currentConfig.boards.some((b) => b.id === targetBoardId);
+      if (!targetBoardExists) return { error: 'Target board not found', status: 404 as const };
+
+      if (mode === 'move') {
+        const boards = currentConfig.boards.map((b) => {
+          const cleanedCols = b.columns.map((col) => col.filter((id) => id !== listId));
+          if (b.id !== targetBoardId) {
+            return { ...b, columns: cleanedCols };
+          }
+          const colIdx = Math.min(targetColumnIndex, Math.max(0, cleanedCols.length - 1));
+          const nextCols = cleanedCols.map((col, idx) => (idx === colIdx ? [...col, listId] : col));
+          return { ...b, columns: nextCols };
+        });
+        const updatedConfig = await storage.writeUserConfig(userId, { ...currentConfig, boards });
+        return { list: existing, config: updatedConfig, status: 200 as const };
+      }
+
+      // mode === 'copy': create a fresh list UUID + fresh item UUIDs
+      const copiedList: BookmarkList = {
+        ...existing,
+        id: crypto.randomUUID(),
+        icon: { ...existing.icon },
+        items: existing.items.map((item) => ({
+          ...item,
+          id: crypto.randomUUID(),
+          icon: { ...item.icon },
+        })),
+      };
+      const savedCopy = await storage.writeList(userId, copiedList);
+      const boards = currentConfig.boards.map((b) => {
+        if (b.id !== targetBoardId) return b;
+        const colIdx = Math.min(targetColumnIndex, Math.max(0, b.columns.length - 1));
+        const nextCols = b.columns.map((col, idx) =>
+          idx === colIdx ? [...col, savedCopy.id] : col,
+        );
+        return { ...b, columns: nextCols };
+      });
+      const updatedConfig = await storage.writeUserConfig(userId, { ...currentConfig, boards });
+      return { list: savedCopy, config: updatedConfig, status: 201 as const };
+    });
+
+    if ('error' in result) {
+      res.status(result.status).json({ error: result.error });
+      return;
+    }
+    res.status(result.status).json({ list: result.list, config: result.config });
   });
 
   // PATCH /api/lists/:listId — update list title, color, icon, collapsed, or items
