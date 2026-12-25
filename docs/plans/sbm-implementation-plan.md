@@ -269,12 +269,16 @@ services:
   - **Local script**: `scripts/bump-version.mjs` wired to `npm run version:patch`, `npm run version:minor`, and `npm run version:major` to bump all three `package.json` files cleanly without auto-committing.
   - **GitHub Actions Release (`.github/workflows/release.yml`)**: Uses **Conventional Commits** (`fix:` → patch, `feat:` → minor, `feat!:` / `BREAKING CHANGE:` → major) with `release-please` to automatically compute the next SemVer, bump all `package.json` files, update `CHANGELOG.md`, tag the release, and optionally build/push the Docker image to GHCR (`ghcr.io/<owner>/simple-bookmark-manager:<version>` + `latest`).
 
-### 8.2 Build Scripts & GitHub CI
+### 8.2 Build Scripts, Linting (Code & Markdown) & GitHub CI
+- **Code & Markdown Linting**:
+  - **Code**: ESLint (`eslint.config.mjs` with `typescript-eslint`, `eslint-plugin-react-hooks`, `eslint-plugin-react-refresh`) + Prettier check (`.prettierrc`).
+  - **Markdown**: `markdownlint-cli2` (`.markdownlint.jsonc`) covering `README.md`, `AGENT.md`, `docs/**/*.md`, and `.github/**/*.md`.
+  - **Scripts**: `npm run lint` (`lint:code` + `lint:md`), `npm run lint:code`, `npm run lint:md`, `npm run lint:fix`, and `npm run typecheck`.
 - **Local Build Scripts**:
-  - `npm run build` — runs TypeScript type-checking (`tsc --noEmit`), builds `client/` (Vite) and `server/` (TypeScript) into production `dist/` bundles ready for `npm start` or Docker.
+  - `npm run build` — runs `npm run lint` (code + Markdown) and TypeScript type-checking (`tsc --noEmit`), then builds `client/` (Vite) and `server/` (TypeScript) into production `dist/` bundles ready for `npm start` or Docker.
   - `npm run build:docker` — builds and tags the Docker image with the current `package.json` version + `latest`.
 - **GitHub CI (`.github/workflows/ci.yml`)**:
-  - Runs on every push and pull request: installs dependencies, runs type-check, executes unit & integration tests with the **≥ 80% coverage gate**, runs `npm run build`, and verifies `docker build` succeeds.
+  - Runs on every push and pull request: installs dependencies, runs `npm run lint` (code + Markdown), runs `npm run typecheck`, executes unit & integration tests with the **≥ 80% coverage gate**, runs `npm run build`, and verifies `docker build` succeeds.
 
 ### 8.3 Testing & Coverage Requirement (≥ 80%)
 - Use **Vitest** + **Supertest** (backend API, storage, auth, CSRF, SSRF, import/export) and **Vitest** + **React Testing Library** (frontend components, search, drag-and-drop state, modals).
@@ -291,13 +295,16 @@ services:
 - **Agent Skills under `.github/skills/`**:
   - `.github/skills/implement-feature/SKILL.md` — Step-by-step workflow and guardrails for implementing new features (shared types, Zod validation, atomic `UserStorageService` usage, React/Tailwind/`@dnd-kit` conventions, security checklist).
   - `.github/skills/write-tests/SKILL.md` — Testing workflow and conventions (Vitest, Supertest, React Testing Library, `127.0.0.1` binding, isolated temp `DATA_DIR`, mocking outbound HTTP safely, maintaining ≥ 80% coverage).
+  - `.github/skills/lint-and-format/SKILL.md` — Code (ESLint/Prettier) and Markdown (`markdownlint-cli2`) linting commands, configuration, and zero-warning rules *(created)*.
+  - `.github/skills/code-review/SKILL.md` — Structured review checklist covering automated gates, security, architecture, UX, test coverage (≥ 80%), and docs parity *(created)*.
 
 ---
 
 ## 9. Implementation Phases
 
 ### Phase 1: Project Scaffolding, Local Dev Setup & Core Infrastructure
-- Initialize workspace structure (`client/`, `server/`, `shared/` types, root `package.json` scripts for `dev`, `dev:server`, `dev:client`, `build`, `build:docker`, `test`, `test:coverage`, `version:patch|minor|major`).
+- Initialize workspace structure (`client/`, `server/`, `shared/` types, root `package.json` scripts for `dev`, `dev:server`, `dev:client`, `lint`, `lint:code`, `lint:md`, `lint:fix`, `typecheck`, `build`, `build:docker`, `test`, `test:coverage`, `version:patch|minor|major`).
+- Configure ESLint (`eslint.config.mjs`), Prettier (`.prettierrc`), and `markdownlint-cli2` (`.markdownlint.jsonc`) and wire `npm run lint` into `npm run build`.
 - Add `scripts/bump-version.mjs`, `.env.local.example`, `.gitignore` rules for `.env.local` and `data-local/`, Vite `/api` dev proxy, and IDE run configs for **VS Code / Antigravity** (`.vscode/launch.json`, `.vscode/tasks.json`) and **IntelliJ / WebStorm** (`.run/*.run.xml`).
 - Set up Express + TypeScript server (binding to `127.0.0.1` by default in dev/test, port `3333`) with `helmet`, strict CSP, CORS, `express-rate-limit`, structured logging (redacting secrets), and `/api/health` (returning backend version).
 - Implement `UserStorageService` with UUID path guards, atomic writes, per-user write locking, and workspace `ETag` computation.
@@ -344,7 +351,7 @@ services:
 
 ### 10.1 Functional Verification
 1. **Local Dev (No Docker)**: Copy `.env.local.example` → `.env.local`, run `npm run dev` (and verify VS Code/Antigravity & IntelliJ run configs), confirm backend listens on `127.0.0.1:3333`, frontend on `http://localhost:5173`, `/api/health` proxies cleanly and returns the current SemVer, and `npm run test:coverage` passes with **≥ 80% coverage** without Docker.
-2. **Build & Versioning**: Run `npm run version:patch` (confirm root, `server/`, and `client/` versions stay in sync), run `npm run build` and `npm start` locally, and verify Frontend & Backend versions display in Settings.
+2. **Build, Linting & Versioning**: Run `npm run lint` (verify both code ESLint/Prettier and Markdown `markdownlint-cli2` pass with zero errors), run `npm run version:patch` (confirm root, `server/`, and `client/` versions stay in sync), run `npm run build` and `npm start` locally, and verify Frontend & Backend versions display in Settings.
 3. **Auth & Multi-Device Sync**: Register user, log in from two separate browser sessions, edit a bookmark in Session A, switch focus to Session B and verify `visibilitychange` + `ETag` updates Session B automatically; verify logout invalidates session.
 4. **Boards, Columns & CRUD**: Create/switch/rename/delete boards, quick links, lists, and bookmarks (including emoji/lucide icons and Undo toast recovery); restart server/container and verify all JSON files in `/data` remain intact and reload cleanly.
 5. **Drag & Drop**:
