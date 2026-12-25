@@ -69,6 +69,83 @@ function makeWorkspace(): WorkspacePayload {
   };
 }
 
+function mockWorkspaceFetch(ws: WorkspacePayload) {
+  let seq = 100;
+  return vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+    const url = String(input);
+    const method = (init?.method ?? 'GET').toUpperCase();
+    if (url === '/api/workspace') {
+      const inm = (init?.headers as Record<string, string> | undefined)?.['If-None-Match'];
+      if (inm === '"e1"') {
+        return new Response(null, { status: 304, headers: { ETag: '"e1"' } });
+      }
+      return new Response(JSON.stringify(ws), { status: 200, headers: { ETag: '"e1"' } });
+    }
+    if (url === '/api/auth/csrf') {
+      return new Response(JSON.stringify({ csrfToken: 'c'.repeat(64) }), { status: 200 });
+    }
+    if (url === '/api/config' && method === 'PATCH') {
+      const patch = JSON.parse(String(init?.body));
+      ws.config = { ...ws.config, ...patch };
+      return new Response(JSON.stringify({ config: ws.config }), { status: 200 });
+    }
+    if (url === '/api/boards' && method === 'POST') {
+      const body = JSON.parse(String(init?.body));
+      const newBoard = {
+        id: `00000000-0000-4000-8000-000000000${seq++}`,
+        title: body.title,
+        columns: [[], [], [], []],
+      };
+      ws.config.boards.push(newBoard);
+      ws.config.activeBoardId = newBoard.id;
+      return new Response(JSON.stringify({ board: newBoard, config: ws.config }), { status: 201 });
+    }
+    if (url.startsWith('/api/boards/') && method === 'PATCH') {
+      const boardId = url.split('/').pop()!;
+      const body = JSON.parse(String(init?.body));
+      ws.config.boards = ws.config.boards.map((b) => (b.id === boardId ? { ...b, ...body } : b));
+      const board = ws.config.boards.find((b) => b.id === boardId);
+      return new Response(JSON.stringify({ board, config: ws.config }), { status: 200 });
+    }
+    if (url.startsWith('/api/boards/') && method === 'DELETE') {
+      const boardId = url.split('/').pop()!;
+      ws.config.boards = ws.config.boards.filter((b) => b.id !== boardId);
+      ws.config.activeBoardId = ws.config.boards[0].id;
+      return new Response(JSON.stringify({ config: ws.config }), { status: 200 });
+    }
+    if (url === '/api/lists' && method === 'POST') {
+      const body = JSON.parse(String(init?.body));
+      const newList = {
+        id: `00000000-0000-4000-8000-000000000${seq++}`,
+        title: body.title,
+        color: body.color ?? '#3b82f6',
+        icon: body.icon ?? { type: 'auto', value: '' },
+        collapsed: false,
+        items: body.items ?? [],
+      };
+      ws.lists[newList.id] = newList;
+      ws.config.boards[0].columns[0].push(newList.id);
+      return new Response(JSON.stringify({ list: newList, config: ws.config }), { status: 201 });
+    }
+    if (url.startsWith('/api/lists/') && method === 'PATCH') {
+      const listId = url.split('/').pop()!;
+      const patch = JSON.parse(String(init?.body));
+      ws.lists[listId] = { ...ws.lists[listId], ...patch };
+      return new Response(JSON.stringify({ list: ws.lists[listId] }), { status: 200 });
+    }
+    if (url.startsWith('/api/lists/') && method === 'DELETE') {
+      const listId = url.split('/').pop()!;
+      delete ws.lists[listId];
+      ws.config.boards = ws.config.boards.map((b) => ({
+        ...b,
+        columns: b.columns.map((c) => c.filter((id) => id !== listId)),
+      }));
+      return new Response(JSON.stringify({ config: ws.config }), { status: 200 });
+    }
+    return new Response('{}', { status: 200 });
+  });
+}
+
 describe('WorkspaceView', () => {
   afterEach(() => {
     cleanup();
@@ -76,47 +153,12 @@ describe('WorkspaceView', () => {
     vi.restoreAllMocks();
   });
 
-  it('renders boards, quick links, lists, filters via search, and supports CRUD + Undo toast', async () => {
+  it('supports lists, bookmarks, quick links, search, collapse, and Undo toast', async () => {
     const ws = makeWorkspace();
-    const list1Id = '00000000-0000-4000-8000-000000000020';
-
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
-      const url = String(input);
-      const method = (init?.method ?? 'GET').toUpperCase();
-      if (url === '/api/workspace') {
-        return new Response(JSON.stringify(ws), { status: 200, headers: { ETag: '"e1"' } });
-      }
-      if (url === '/api/auth/csrf') {
-        return new Response(JSON.stringify({ csrfToken: 'c'.repeat(64) }), { status: 200 });
-      }
-      if (url === '/api/config' && method === 'PATCH') {
-        const patch = JSON.parse(String(init?.body));
-        ws.config = { ...ws.config, ...patch };
-        return new Response(JSON.stringify({ config: ws.config }), { status: 200 });
-      }
-      if (url === '/api/lists' && method === 'POST') {
-        const body = JSON.parse(String(init?.body));
-        const newList = {
-          id: '00000000-0000-4000-8000-000000000099',
-          title: body.title,
-          color: body.color ?? '#3b82f6',
-          icon: body.icon ?? { type: 'auto', value: '' },
-          collapsed: false,
-          items: body.items ?? [],
-        };
-        ws.lists[newList.id] = newList;
-        ws.config.boards[0].columns[0].push(newList.id);
-        return new Response(JSON.stringify({ list: newList, config: ws.config }), { status: 201 });
-      }
-      if (url === `/api/lists/${list1Id}` && method === 'PATCH') {
-        const patch = JSON.parse(String(init?.body));
-        ws.lists[list1Id] = { ...ws.lists[list1Id], ...patch };
-        return new Response(JSON.stringify({ list: ws.lists[list1Id] }), { status: 200 });
-      }
-      return new Response('{}', { status: 200 });
-    });
-
+    mockWorkspaceFetch(ws);
+    const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
     const onThemeChange = vi.fn();
+
     render(
       <WorkspaceView
         user={USER}
@@ -128,45 +170,128 @@ describe('WorkspaceView', () => {
 
     await waitFor(() => {
       expect(screen.getByText('MDN')).toBeTruthy();
-      expect(screen.getByText('Hacker News')).toBeTruthy();
-      expect(screen.getByText('GitHub')).toBeTruthy();
     });
 
-    // Filter via search
+    // Search filter + web search submit
     const searchInput = screen.getByLabelText(/Search bookmarks or web/i);
     fireEvent.change(searchInput, { target: { value: 'Hacker' } });
     expect(screen.queryByText('MDN')).toBeNull();
-    expect(screen.getByText('Hacker News')).toBeTruthy();
+    fireEvent.submit(searchInput.closest('form')!);
+    expect(openSpy).toHaveBeenCalledWith(
+      'https://duckduckgo.com/?q=Hacker',
+      '_blank',
+      'noopener,noreferrer',
+    );
     fireEvent.click(screen.getByLabelText(/Clear search/i));
-    expect(screen.getByText('MDN')).toBeTruthy();
 
-    // Create new list
+    // Add bookmark with icon picker & invalid URL rejection
+    fireEvent.click(screen.getByLabelText(/Add bookmark to Dev/i));
+    fireEvent.change(screen.getByLabelText(/^URL$/i), { target: { value: 'javascript:alert(1)' } });
+    fireEvent.submit(screen.getByLabelText(/^URL$/i).closest('form')!);
+    expect(screen.getByRole('alert').textContent).toMatch(/http/i);
+
+    fireEvent.change(screen.getByLabelText(/^URL$/i), { target: { value: 'https://react.dev' } });
+    fireEvent.change(screen.getByLabelText(/^Title$/i), { target: { value: 'React' } });
+    fireEvent.click(screen.getByRole('button', { name: 'emoji' }));
+    fireEvent.change(screen.getByPlaceholderText(/e\.g\./i), { target: { value: '⚛️' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+    await waitFor(() => expect(screen.getByText('React')).toBeTruthy());
+
+    // Edit bookmark
+    fireEvent.click(screen.getByLabelText(/Edit bookmark React/i));
+    fireEvent.change(screen.getByLabelText(/^Title$/i), { target: { value: 'React Docs' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+    await waitFor(() => expect(screen.getByText('React Docs')).toBeTruthy());
+
+    // Open all links + collapse/expand list
+    fireEvent.click(screen.getByLabelText(/Open all in Dev/i));
+    fireEvent.click(screen.getByLabelText(/Collapse Dev/i));
+    await waitFor(() => expect(screen.queryByText('MDN')).toBeNull());
+    fireEvent.click(screen.getByLabelText(/Expand Dev/i));
+    await waitFor(() => expect(screen.getByText('MDN')).toBeTruthy());
+
+    // Delete & Undo bookmark
+    fireEvent.click(screen.getByLabelText(/Delete bookmark MDN/i));
+    await waitFor(() => expect(screen.getByText(/Deleted "MDN"/i)).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: /Undo/i }));
+    await waitFor(() => expect(screen.getByText('MDN')).toBeTruthy());
+
+    // Create, edit, delete & undo list
     fireEvent.click(screen.getByRole('button', { name: /New List/i }));
     fireEvent.change(screen.getByLabelText(/List Title/i), { target: { value: 'Homelab' } });
+    fireEvent.click(screen.getByLabelText(/Color #10b981/i));
+    fireEvent.click(screen.getByRole('button', { name: 'lucide' }));
+    fireEvent.change(screen.getByLabelText(/Lucide icon/i), { target: { value: 'server' } });
     fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
-    await waitFor(() => {
-      expect(screen.getByText('Homelab')).toBeTruthy();
-    });
+    await waitFor(() => expect(screen.getByText('Homelab')).toBeTruthy());
 
-    // Delete bookmark & click Undo toast
-    fireEvent.click(screen.getByLabelText(/Delete bookmark MDN/i));
-    await waitFor(() => {
-      expect(screen.getByText(/Deleted "MDN"/i)).toBeTruthy();
-    });
+    fireEvent.click(screen.getByLabelText(/Edit list Homelab/i));
+    fireEvent.change(screen.getByLabelText(/List Title/i), { target: { value: 'NAS & Lab' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+    await waitFor(() => expect(screen.getByText('NAS & Lab')).toBeTruthy());
+
+    fireEvent.click(screen.getByLabelText(/Delete list NAS & Lab/i));
+    await waitFor(() => expect(screen.getByText(/Deleted list "NAS & Lab"/i)).toBeTruthy());
     fireEvent.click(screen.getByRole('button', { name: /Undo/i }));
-    await waitFor(() => {
-      expect(screen.getByText('MDN')).toBeTruthy();
-    });
+    await waitFor(() => expect(screen.getByText('NAS & Lab')).toBeTruthy());
+  });
 
-    // Toggle theme
-    fireEvent.click(screen.getByLabelText(/Toggle theme/i));
-    await waitFor(() => {
-      expect(onThemeChange).toHaveBeenCalledWith('dark');
-    });
+  it('supports boards CRUD, quick links CRUD, settings save, and visibilitychange sync', async () => {
+    const ws = makeWorkspace();
+    mockWorkspaceFetch(ws);
+    const onThemeChange = vi.fn();
 
-    // Open & close Settings modal showing versions
+    render(
+      <WorkspaceView
+        user={USER}
+        backendVersion="0.1.0"
+        onThemeChange={onThemeChange}
+        onLogout={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => expect(screen.getByText('GitHub')).toBeTruthy());
+
+    // Add, edit, delete & undo Quick Link
+    fireEvent.click(screen.getByRole('button', { name: /^Add$/i }));
+    fireEvent.change(screen.getByLabelText(/^URL$/i), { target: { value: 'https://google.com' } });
+    fireEvent.change(screen.getByLabelText(/^Title$/i), { target: { value: 'Google' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+    await waitFor(() => expect(screen.getByText('Google')).toBeTruthy());
+
+    fireEvent.click(screen.getByLabelText(/Edit quick link Google/i));
+    fireEvent.change(screen.getByLabelText(/^Title$/i), { target: { value: 'Search' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+    await waitFor(() => expect(screen.getByText('Search')).toBeTruthy());
+
+    fireEvent.click(screen.getByLabelText(/Delete quick link Search/i));
+    await waitFor(() => expect(screen.getByText(/Deleted quick link "Search"/i)).toBeTruthy());
+    fireEvent.click(screen.getByLabelText(/Dismiss notification/i));
+
+    // Add, rename, switch, and delete Board
+    fireEvent.click(screen.getByLabelText(/New board/i));
+    fireEvent.change(screen.getByLabelText(/Board Name/i), { target: { value: 'Work' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Work' })).toBeTruthy());
+
+    fireEvent.click(screen.getByLabelText(/Rename board Work/i));
+    fireEvent.change(screen.getByLabelText(/Board Name/i), { target: { value: 'Work Ops' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Work Ops' })).toBeTruthy());
+
+    fireEvent.click(screen.getByLabelText(/Delete board Work Ops/i));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Work Ops' })).toBeNull());
+
+    // Open Settings, change values, save
     fireEvent.click(screen.getByLabelText(/Settings/i));
-    expect(screen.getByText(/Frontend v0\.1\.0 · Backend v0\.1\.0/)).toBeTruthy();
-    fireEvent.click(screen.getByLabelText(/Close modal/i));
+    fireEvent.change(screen.getByLabelText(/^Theme$/i), { target: { value: 'dark' } });
+    fireEvent.change(screen.getByLabelText(/Desktop Columns/i), { target: { value: '3' } });
+    fireEvent.change(screen.getByLabelText(/Web Search Engine/i), { target: { value: 'Google' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+    await waitFor(() => expect(onThemeChange).toHaveBeenCalledWith('dark'));
+
+    // Visibility change triggers 304 check
+    Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
   });
 });

@@ -165,5 +165,31 @@ describe('Workspace, Boards & Lists API', () => {
 
     const badBoard = await agent.delete('/api/boards/not-a-uuid').set('X-CSRF-Token', csrf);
     expect(badBoard.status).toBe(400);
+
+    const badConfig = await agent
+      .patch('/api/config')
+      .set('X-CSRF-Token', csrf)
+      .send({ columnCount: 99 });
+    expect(badConfig.status).toBe(400);
+
+    const missingBoard = await agent
+      .patch(`/api/boards/${crypto.randomUUID()}`)
+      .set('X-CSRF-Token', csrf)
+      .send({ title: 'Ghost' });
+    expect(missingBoard.status).toBe(404);
+
+    const badListPost = await agent
+      .post('/api/lists')
+      .set('X-CSRF-Token', csrf)
+      .send({ title: '' });
+    expect(badListPost.status).toBe(400);
+
+    const missingMove = await agent.post('/api/lists/move-item').set('X-CSRF-Token', csrf).send({
+      sourceListId: crypto.randomUUID(),
+      targetListId: crypto.randomUUID(),
+      itemId: crypto.randomUUID(),
+      targetIndex: 0,
+    });
+    expect(missingMove.status).toBe(404);
   });
 });
