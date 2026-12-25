@@ -14,17 +14,18 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
-import type {
-  Board,
-  BookmarkItem,
-  BookmarkList,
-  IconConfig,
-  QuickLink,
-  UserConfig,
-  UserPublic,
-  WorkspacePayload,
+import {
+  isSafeHttpUrl,
+  type Board,
+  type BookmarkItem,
+  type BookmarkList,
+  type IconConfig,
+  type QuickLink,
+  type UserConfig,
+  type UserPublic,
+  type WorkspacePayload,
 } from '@sbm/shared';
-import { workspaceApi } from '../api/client';
+import { toolsApi, workspaceApi } from '../api/client';
 import {
   computeItemMove,
   computeListMove,
@@ -108,6 +109,8 @@ export function WorkspaceView({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [selectedSearchIdx, setSelectedSearchIdx] = useState(-1);
+  const [importStatus, setImportStatus] = useState<string | null>(null);
   const [modal, setModal] = useState<ModalState>({ kind: 'none' });
   const [undoAction, setUndoAction] = useState<UndoAction | null>(null);
   const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -171,6 +174,94 @@ export function WorkspaceView({
 
   const normalizedQuery = searchQuery.trim().toLowerCase();
 
+  // Flatten visible filtered bookmarks for keyboard ↑/↓ navigation
+  const visibleFilteredItems = useMemo<BookmarkItem[]>(() => {
+    if (!workspace || !activeBoard || !normalizedQuery) return [];
+    const results: BookmarkItem[] = [];
+    for (const col of activeBoard.columns) {
+      for (const listId of col) {
+        const list = workspace.lists[listId];
+        if (!list) continue;
+        for (const item of list.items) {
+          if (
+            item.title.toLowerCase().includes(normalizedQuery) ||
+            item.url.toLowerCase().includes(normalizedQuery) ||
+            list.title.toLowerCase().includes(normalizedQuery)
+          ) {
+            results.push(item);
+          }
+        }
+      }
+    }
+    return results;
+  }, [workspace, activeBoard, normalizedQuery]);
+
+  const highlightedItem =
+    selectedSearchIdx >= 0 && selectedSearchIdx < visibleFilteredItems.length
+      ? visibleFilteredItems[selectedSearchIdx]
+      : null;
+
+  // One-click bookmarklet query param capture (?addUrl=...&addTitle=...)
+  useEffect(() => {
+    if (!workspace || !activeBoard) return;
+    const params = new URLSearchParams(window.location.search);
+    const addUrl = params.get('addUrl');
+    if (addUrl && isSafeHttpUrl(addUrl)) {
+      const addTitle = (params.get('addTitle') ?? '').slice(0, 120);
+      const firstListId = activeBoard.columns.flat().find((id) => Boolean(workspace.lists[id]));
+      if (firstListId) {
+        setModal({
+          kind: 'add-item',
+          listId: firstListId,
+          initialUrl: addUrl,
+          initialTitle: addTitle,
+        });
+      }
+      window.history.replaceState({}, '', window.location.pathname);
+    }
+  }, [workspace, activeBoard]);
+
+  // Keyboard-first navigation: /, ↑, ↓, Esc
+  useEffect(() => {
+    function handleKeyDown(e: KeyboardEvent) {
+      const target = e.target as HTMLElement | null;
+      const inEditable =
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable);
+
+      if (e.key === 'Escape') {
+        if (modal.kind !== 'none') {
+          setModal({ kind: 'none' });
+        } else if (searchQuery) {
+          setSearchQuery('');
+          setSelectedSearchIdx(-1);
+        }
+        return;
+      }
+
+      if (e.key === '/' && !inEditable && modal.kind === 'none') {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+        return;
+      }
+
+      if (visibleFilteredItems.length > 0 && modal.kind === 'none') {
+        if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          setSelectedSearchIdx((prev) => (prev + 1) % visibleFilteredItems.length);
+        } else if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          setSelectedSearchIdx((prev) => (prev <= 0 ? visibleFilteredItems.length - 1 : prev - 1));
+        }
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [modal.kind, searchQuery, visibleFilteredItems.length]);
+
   async function handleUpdateConfig(patch: Partial<UserConfig>) {
     if (!workspace) return;
     const { config } = await workspaceApi.updateConfig(patch);
@@ -186,11 +277,34 @@ export function WorkspaceView({
 
   function handleSearchSubmit() {
     if (!workspace || !searchQuery.trim()) return;
+    if (highlightedItem) {
+      window.open(
+        highlightedItem.url,
+        workspace.config.openLinksInNewTab ? '_blank' : '_self',
+        'noopener,noreferrer',
+      );
+      return;
+    }
     const url = workspace.config.searchEngine.urlTemplate.replace(
       '%s',
       encodeURIComponent(searchQuery.trim()),
     );
     window.open(url, '_blank', 'noopener,noreferrer');
+  }
+
+  async function handleImportFile(file: File) {
+    setImportStatus(null);
+    const content = await file.text();
+    const format = file.name.toLowerCase().endsWith('.html') ? 'html' : 'json';
+    try {
+      const res = await toolsApi.importBookmarks(format, content);
+      setImportStatus(
+        `Imported ${res.importedBookmarks} bookmarks in ${res.importedLists} list(s).`,
+      );
+      await loadWorkspace();
+    } catch (err) {
+      setImportStatus(err instanceof Error ? err.message : 'Import failed');
+    }
   }
 
   async function handleSaveList(data: { title: string; color: string; icon: IconConfig }) {
@@ -444,7 +558,10 @@ export function WorkspaceView({
         activeBoard={activeBoard}
         searchQuery={searchQuery}
         searchInputRef={searchInputRef}
-        onSearchChange={setSearchQuery}
+        onSearchChange={(q) => {
+          setSearchQuery(q);
+          setSelectedSearchIdx(-1);
+        }}
         onSearchSubmit={handleSearchSubmit}
         onSelectBoard={(boardId) => void handleUpdateConfig({ activeBoardId: boardId })}
         onAddBoard={() => setModal({ kind: 'add-board' })}
@@ -501,6 +618,7 @@ export function WorkspaceView({
                       list={list}
                       items={filteredItems}
                       openInNewTab={workspace.config.openLinksInNewTab}
+                      highlightedItemId={highlightedItem?.id ?? null}
                       dndDisabled={Boolean(normalizedQuery)}
                       onToggleCollapse={() => {
                         void workspaceApi
@@ -544,6 +662,7 @@ export function WorkspaceView({
           initialTitle={modal.kind === 'edit-item' ? modal.item.title : (modal.initialTitle ?? '')}
           initialUrl={modal.kind === 'edit-item' ? modal.item.url : (modal.initialUrl ?? '')}
           initialIcon={modal.kind === 'edit-item' ? modal.item.icon : { type: 'auto', value: '' }}
+          onFetchTitle={(url) => toolsApi.fetchTitle(url).catch(() => null)}
           onSave={(data) => void handleSaveItem(data)}
           onClose={() => setModal({ kind: 'none' })}
         />
@@ -576,7 +695,60 @@ export function WorkspaceView({
           config={workspace.config}
           backendVersion={backendVersion}
           onSave={(patch) => void handleUpdateConfig(patch)}
-          onClose={() => setModal({ kind: 'none' })}
+          onClose={() => {
+            setImportStatus(null);
+            setModal({ kind: 'none' });
+          }}
+          extraSection={
+            <div className="space-y-3 pt-2 border-t border-slate-200 dark:border-slate-800">
+              <div>
+                <p className="text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">
+                  Import / Export Bookmarks
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <a
+                    href="/api/export?format=json"
+                    className="rounded-lg border border-slate-200 dark:border-slate-700 px-2.5 py-1 text-xs hover:bg-slate-100 dark:hover:bg-slate-800"
+                  >
+                    Export JSON
+                  </a>
+                  <a
+                    href="/api/export?format=html"
+                    className="rounded-lg border border-slate-200 dark:border-slate-700 px-2.5 py-1 text-xs hover:bg-slate-100 dark:hover:bg-slate-800"
+                  >
+                    Export HTML
+                  </a>
+                  <label className="rounded-lg border border-slate-200 dark:border-slate-700 px-2.5 py-1 text-xs hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer">
+                    Import (.json / .html)
+                    <input
+                      type="file"
+                      accept=".json,.html,text/html,application/json"
+                      className="sr-only"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (file) void handleImportFile(file);
+                      }}
+                    />
+                  </label>
+                </div>
+                {importStatus && (
+                  <p className="mt-1 text-xs text-blue-600 dark:text-blue-400">{importStatus}</p>
+                )}
+              </div>
+              <div>
+                <p className="text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
+                  One-Click Bookmarklet (copy as browser bookmark URL)
+                </p>
+                <input
+                  type="text"
+                  readOnly
+                  aria-label="Bookmarklet URL"
+                  value={`javascript:void(window.open('${window.location.origin}/?addUrl='+encodeURIComponent(location.href)+'&addTitle='+encodeURIComponent(document.title),'_blank'))`}
+                  className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-1 text-[11px] font-mono text-slate-600 dark:text-slate-300"
+                />
+              </div>
+            </div>
+          }
         />
       )}
 

@@ -1,0 +1,16 @@
+{
+  "name": "SBM — Simple Bookmark Manager",
+  "short_name": "SBM",
+  "description": "Self-hosted visual bookmark manager with boards, lists, quick links, and drag-and-drop.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#2563eb",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

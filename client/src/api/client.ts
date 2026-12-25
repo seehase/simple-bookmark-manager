@@ -225,3 +225,21 @@ export const workspaceApi = {
     );
   },
 };
+
+export const toolsApi = {
+  async fetchTitle(url: string): Promise<string | null> {
+    const res = await apiFetch<{ title: string | null }>(
+      `/api/metadata?url=${encodeURIComponent(url)}`,
+    );
+    return res.title;
+  },
+  importBookmarks(
+    format: 'json' | 'html',
+    content: string,
+  ): Promise<{ importedLists: number; importedBookmarks: number }> {
+    return apiFetch<{ importedLists: number; importedBookmarks: number }>('/api/import', {
+      method: 'POST',
+      body: JSON.stringify({ format, content }),
+    });
+  },
+};

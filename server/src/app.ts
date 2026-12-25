@@ -13,6 +13,7 @@ import { AuthService } from './auth/authService.js';
 import { createCsrfMiddleware } from './auth/middleware.js';
 import { createAuthRouter } from './routes/authRoutes.js';
 import { createWorkspaceRouter } from './routes/workspaceRoutes.js';
+import { createToolsRouter } from './routes/toolsRoutes.js';
 
 export interface CreateAppResult {
   app: Express;
@@ -116,8 +117,9 @@ export async function createApp(config: AppConfig): Promise<CreateAppResult> {
   // Auth routes
   app.use('/api/auth', createAuthRouter(authService, config));
 
-  // Workspace, boards & lists routes (authenticated)
+  // Workspace, boards, lists & tools routes (authenticated)
   app.use('/api', createWorkspaceRouter(storage, authService, config));
+  app.use('/api', createToolsRouter(storage, authService, config));
 
   // Unknown API route handler
   app.use('/api', (_req: Request, res: Response) => {
