@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.3.0](https://github.com/seehase/simple-bookmark-manager/compare/simple-bookmark-manager-v0.2.0...simple-bookmark-manager-v0.3.0) (2026-12-25)
+
+
+### Features
+
+* add delete confirmation modal and per-user Trash with restore ([5c93bae](https://github.com/seehase/simple-bookmark-manager/commit/5c93bae6492f62d4a029ebf1ec8a0f172b162ce5))
+* add move and copy list between boards with Undo support ([a374bf0](https://github.com/seehase/simple-bookmark-manager/commit/a374bf089e3556049e22eee5a7c02d849bc920b3))
+* add short description and GitHub repository link to start page ([b293b49](https://github.com/seehase/simple-bookmark-manager/commit/b293b491ad7aa01f0d681f1c5de5af765ad282eb))
+* add Trash icon in top bar, bookmark Trash archiving, and drag-and-drop TrashDrawer restore ([9c4c40d](https://github.com/seehase/simple-bookmark-manager/commit/9c4c40d6136b5cbcae38a5f6f869e7bc62f5452d))
+* allow reordering board tabs via drag and drop ([4623444](https://github.com/seehase/simple-bookmark-manager/commit/462344435de5dee54855df66628e89be26e1ebbe))
+* move to trash ([c220069](https://github.com/seehase/simple-bookmark-manager/commit/c220069b66e963db47b14b38cb66da505b3e82ad))
+
 ## [0.2.0](https://github.com/seehase/simple-bookmark-manager/compare/simple-bookmark-manager-v0.1.0...simple-bookmark-manager-v0.2.0) (2026-12-25)
 
 
