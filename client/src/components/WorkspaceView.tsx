@@ -23,11 +23,12 @@ import {
   type BookmarkList,
   type IconConfig,
   type QuickLink,
+  type TrashEntry,
   type UserConfig,
   type UserPublic,
   type WorkspacePayload,
 } from '@sbm/shared';
-import { toolsApi, workspaceApi } from '../api/client';
+import { toolsApi, trashApi, workspaceApi } from '../api/client';
 import {
   computeItemMove,
   computeListMove,
@@ -43,10 +44,13 @@ import {
   AboutModal,
   BoardModal,
   BookmarkModal,
+  ConfirmDeleteModal,
   ListModal,
   SettingsModal,
+  TransferListModal,
   type SettingsTab,
 } from './Modals';
+import { TrashDrawer } from './TrashDrawer';
 import { UndoToast } from './UndoToast';
 import { InvitesPanel } from './InvitesPanel';
 
@@ -105,6 +109,9 @@ type ModalState =
   | { kind: 'edit-quicklink'; quickLink: QuickLink }
   | { kind: 'add-board' }
   | { kind: 'edit-board'; board: Board }
+  | { kind: 'confirm-delete-board'; board: Board }
+  | { kind: 'confirm-delete-list'; list: BookmarkList }
+  | { kind: 'transfer-list'; list: BookmarkList }
   | { kind: 'settings'; initialTab: SettingsTab }
   | { kind: 'about' };
 
@@ -139,6 +146,10 @@ export function WorkspaceView({
   const [activeDragId, setActiveDragId] = useState<string | null>(null);
   const [overDragId, setOverDragId] = useState<string | null>(null);
   const [faviconVersion, setFaviconVersion] = useState(0);
+  const [trashOpen, setTrashOpen] = useState(false);
+  const [trashItems, setTrashItems] = useState<TrashEntry[]>([]);
+  const [trashLoading, setTrashLoading] = useState(false);
+  const [trashBusyId, setTrashBusyId] = useState<string | null>(null);
   const [undoAction, setUndoAction] = useState<UndoAction | null>(null);
   const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
@@ -184,9 +195,22 @@ export function WorkspaceView({
     [onThemeChange],
   );
 
+  const loadTrash = useCallback(async () => {
+    setTrashLoading(true);
+    try {
+      const res = await trashApi.list();
+      setTrashItems(res.items);
+    } catch {
+      // Non-fatal
+    } finally {
+      setTrashLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     void loadWorkspace();
-  }, [loadWorkspace]);
+    void loadTrash();
+  }, [loadWorkspace, loadTrash]);
 
   // Cross-device sync on tab focus via ETag/304
   useEffect(() => {
@@ -448,9 +472,9 @@ export function WorkspaceView({
     const target = workspace.lists[listId];
     if (!target) return;
     const prevItems = [...target.items];
-    const nextItems = target.items.filter((it) => it.id !== item.id);
-    const { list } = await workspaceApi.updateList(listId, { items: nextItems });
+    const { list } = await workspaceApi.deleteBookmark(listId, item.id);
     setWorkspace((prev) => (prev ? { ...prev, lists: { ...prev.lists, [list.id]: list } } : prev));
+    void loadTrash();
     showUndo({
       message: `Deleted "${item.title}"`,
       undo: async () => {
@@ -506,6 +530,47 @@ export function WorkspaceView({
   async function handleDeleteBoard(board: Board) {
     const { config } = await workspaceApi.deleteBoard(board.id);
     setWorkspace((prev) => (prev ? { ...prev, config } : prev));
+    void loadTrash();
+  }
+
+  async function handleRestoreTrash(
+    entry: TrashEntry,
+    target?: {
+      targetBoardId?: string;
+      targetColumnIndex?: number;
+      targetListId?: string;
+      targetIndex?: number;
+    },
+  ) {
+    setTrashBusyId(entry.id);
+    try {
+      const { workspace: nextWs } = await trashApi.restore(entry.id, target);
+      setWorkspace(nextWs);
+      onThemeChange(nextWs.config.theme);
+      setTrashItems((prev) => prev.filter((e) => e.id !== entry.id));
+    } finally {
+      setTrashBusyId(null);
+    }
+  }
+
+  async function handleDeleteTrashPermanent(entryId: string) {
+    setTrashBusyId(entryId);
+    try {
+      await trashApi.remove(entryId);
+      setTrashItems((prev) => prev.filter((e) => e.id !== entryId));
+    } finally {
+      setTrashBusyId(null);
+    }
+  }
+
+  async function handleEmptyTrash() {
+    setTrashBusyId('empty');
+    try {
+      await trashApi.empty();
+      setTrashItems([]);
+    } finally {
+      setTrashBusyId(null);
+    }
   }
 
   function handleDragStart(event: DragStartEvent) {
@@ -590,6 +655,39 @@ export function WorkspaceView({
       } catch {
         setWorkspace(prevWorkspace);
       }
+      return;
+    }
+
+    if (parsedActive.kind === 'trash') {
+      const entry = trashItems.find((e) => e.id === parsedActive.entryId);
+      if (!entry) return;
+      const parsedOver = parseDndId(overRaw);
+
+      if (entry.type === 'bookmark') {
+        if (parsedOver.kind === 'list') {
+          await handleRestoreTrash(entry, { targetListId: parsedOver.listId });
+        } else if (parsedOver.kind === 'item') {
+          const destList = workspace.lists[parsedOver.listId];
+          const idx = destList?.items.findIndex((it) => it.id === parsedOver.itemId) ?? 0;
+          await handleRestoreTrash(entry, {
+            targetListId: parsedOver.listId,
+            targetIndex: Math.max(0, idx),
+          });
+        }
+      } else if (entry.type === 'list') {
+        if (parsedOver.kind === 'col') {
+          await handleRestoreTrash(entry, {
+            targetBoardId: activeBoard.id,
+            targetColumnIndex: parsedOver.colIndex,
+          });
+        } else if (parsedOver.kind === 'list') {
+          const colIdx = activeBoard.columns.findIndex((c) => c.includes(parsedOver.listId));
+          await handleRestoreTrash(entry, {
+            targetBoardId: activeBoard.id,
+            targetColumnIndex: colIdx >= 0 ? colIdx : 0,
+          });
+        }
+      }
     }
   }
 
@@ -620,15 +718,27 @@ export function WorkspaceView({
 
   const gridClass = COLUMN_GRID_CLASS[workspace.config.columnCount] ?? COLUMN_GRID_CLASS[4];
   const activeDragParsed = activeDragId ? parseDndId(activeDragId) : null;
-  const isDraggingList = activeDragParsed?.kind === 'list';
+  const isDraggingList =
+    activeDragParsed?.kind === 'list' ||
+    (activeDragParsed?.kind === 'trash' && activeDragParsed.entryType === 'list');
+  const draggedTrashEntry =
+    activeDragParsed?.kind === 'trash'
+      ? (trashItems.find((e) => e.id === activeDragParsed.entryId) ?? null)
+      : null;
   const draggedList =
-    activeDragParsed?.kind === 'list' ? workspace.lists[activeDragParsed.listId] : null;
+    activeDragParsed?.kind === 'list'
+      ? workspace.lists[activeDragParsed.listId]
+      : draggedTrashEntry?.type === 'list'
+        ? draggedTrashEntry.list
+        : null;
   const draggedItem =
     activeDragParsed?.kind === 'item'
       ? (workspace.lists[activeDragParsed.listId]?.items.find(
           (it) => it.id === activeDragParsed.itemId,
         ) ?? null)
-      : null;
+      : draggedTrashEntry?.type === 'bookmark'
+        ? draggedTrashEntry.item
+        : null;
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 dark:bg-slate-950">
@@ -646,7 +756,13 @@ export function WorkspaceView({
         onSelectBoard={(boardId) => void handleUpdateConfig({ activeBoardId: boardId })}
         onAddBoard={() => setModal({ kind: 'add-board' })}
         onRenameBoard={(board) => setModal({ kind: 'edit-board', board })}
-        onDeleteBoard={(board) => void handleDeleteBoard(board)}
+        onDeleteBoard={(board) => setModal({ kind: 'confirm-delete-board', board })}
+        onReorderBoards={(nextBoards) => {
+          setWorkspace((prev) =>
+            prev ? { ...prev, config: { ...prev.config, boards: nextBoards } } : prev,
+          );
+          void handleUpdateConfig({ boards: nextBoards });
+        }}
         onAddQuickLink={() => setModal({ kind: 'add-quicklink' })}
         onEditQuickLink={(quickLink) => setModal({ kind: 'edit-quicklink', quickLink })}
         onDeleteQuickLink={(ql) => void handleDeleteQuickLink(ql)}
@@ -659,6 +775,15 @@ export function WorkspaceView({
         onAddList={() => setModal({ kind: 'add-list', columnIndex: 0 })}
         onToggleTheme={() => void handleToggleTheme()}
         onOpenSettings={(tab = 'appearance') => setModal({ kind: 'settings', initialTab: tab })}
+        onOpenTrash={() => {
+          setTrashOpen((prev) => {
+            const next = !prev;
+            if (next) void loadTrash();
+            return next;
+          });
+        }}
+        trashCount={trashItems.length}
+        trashOpen={trashOpen}
         onRefreshIconCache={() => void handleRefreshIconCache()}
         onOpenAbout={() => setModal({ kind: 'about' })}
         onLogout={onLogout}
@@ -740,8 +865,9 @@ export function WorkspaceView({
                             ),
                           );
                       }}
+                      onTransferList={() => setModal({ kind: 'transfer-list', list })}
                       onEditList={() => setModal({ kind: 'edit-list', list })}
-                      onDeleteList={() => void handleDeleteList(list)}
+                      onDeleteList={() => setModal({ kind: 'confirm-delete-list', list })}
                       onAddItem={() => setModal({ kind: 'add-item', listId: list.id })}
                       onEditItem={(item) => setModal({ kind: 'edit-item', listId: list.id, item })}
                       onDeleteItem={(item) => void handleDeleteItem(list.id, item)}
@@ -788,6 +914,17 @@ export function WorkspaceView({
               </div>
             )}
           </DragOverlay>
+          {trashOpen && (
+            <TrashDrawer
+              items={trashItems}
+              loading={trashLoading}
+              busyId={trashBusyId}
+              onRestore={(entry) => void handleRestoreTrash(entry)}
+              onDeletePermanent={(entryId) => void handleDeleteTrashPermanent(entryId)}
+              onEmpty={() => void handleEmptyTrash()}
+              onClose={() => setTrashOpen(false)}
+            />
+          )}
         </DndContext>
       </main>
 
@@ -823,6 +960,91 @@ export function WorkspaceView({
             modal.kind === 'edit-quicklink' ? modal.quickLink.icon : { type: 'auto', value: '' }
           }
           onSave={(data) => void handleSaveQuickLink(data)}
+          onClose={() => setModal({ kind: 'none' })}
+        />
+      )}
+
+      {modal.kind === 'confirm-delete-board' && (
+        <ConfirmDeleteModal
+          title={`Delete board "${modal.board.title}"?`}
+          description={(() => {
+            const listIds = modal.board.columns.flat();
+            const bookmarkCount = listIds.reduce(
+              (sum, id) => sum + (workspace.lists[id]?.items.length ?? 0),
+              0,
+            );
+            return `Board "${modal.board.title}" contains ${listIds.length} list${listIds.length === 1 ? '' : 's'} and ${bookmarkCount} bookmark${bookmarkCount === 1 ? '' : 's'}.`;
+          })()}
+          onConfirm={() => {
+            const board = modal.board;
+            setModal({ kind: 'none' });
+            void handleDeleteBoard(board);
+          }}
+          onClose={() => setModal({ kind: 'none' })}
+        />
+      )}
+
+      {modal.kind === 'confirm-delete-list' && (
+        <ConfirmDeleteModal
+          title={`Delete list "${modal.list.title}"?`}
+          description={`List "${modal.list.title}" contains ${modal.list.items.length} bookmark${modal.list.items.length === 1 ? '' : 's'}.`}
+          onConfirm={() => {
+            const list = modal.list;
+            setModal({ kind: 'none' });
+            void handleDeleteList(list).then(() => void loadTrash());
+          }}
+          onClose={() => setModal({ kind: 'none' })}
+        />
+      )}
+
+      {modal.kind === 'transfer-list' && (
+        <TransferListModal
+          listTitle={modal.list.title}
+          boards={workspace.config.boards}
+          currentBoardId={activeBoard.id}
+          onTransfer={(data) => {
+            const sourceList = modal.list;
+            const prevBoardId = activeBoard.id;
+            const targetBoardTitle =
+              workspace.config.boards.find((b) => b.id === data.targetBoardId)?.title ?? 'board';
+            setModal({ kind: 'none' });
+            void workspaceApi
+              .transferList(sourceList.id, data)
+              .then(({ list: transferred, config }) => {
+                setWorkspace((prev) =>
+                  prev
+                    ? {
+                        config,
+                        lists: { ...prev.lists, [transferred.id]: transferred },
+                      }
+                    : prev,
+                );
+                showUndo({
+                  message:
+                    data.mode === 'move'
+                      ? `Moved "${sourceList.title}" to "${targetBoardTitle}"`
+                      : `Copied "${sourceList.title}" to "${targetBoardTitle}"`,
+                  undo: async () => {
+                    if (data.mode === 'move') {
+                      const reverted = await workspaceApi.transferList(sourceList.id, {
+                        targetBoardId: prevBoardId,
+                        mode: 'move',
+                        targetColumnIndex: 0,
+                      });
+                      setWorkspace((prev) => (prev ? { ...prev, config: reverted.config } : prev));
+                    } else {
+                      const removed = await workspaceApi.deleteList(transferred.id);
+                      setWorkspace((prev) => {
+                        if (!prev) return prev;
+                        const nextLists = { ...prev.lists };
+                        delete nextLists[transferred.id];
+                        return { config: removed.config, lists: nextLists };
+                      });
+                    }
+                  },
+                });
+              });
+          }}
           onClose={() => setModal({ kind: 'none' })}
         />
       )}
@@ -908,9 +1130,7 @@ export function WorkspaceView({
       )}
 
       <footer className="max-w-[1600px] w-full mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400 dark:text-slate-500 border-t border-slate-200/60 dark:border-slate-800/60">
-        <span>
-          simple-bookmark-manager (SBM) v{__APP_VERSION__} - Backend v{backendVersion}
-        </span>
+        <span>simple-bookmark-manager (SBM) v{__APP_VERSION__}</span>
         <div className="flex items-center gap-3">
           <a
             href="https://github.com/seehase/simple-bookmark-manager"

@@ -1,13 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import type { BookmarkList, QuickLink } from '@sbm/shared';
 import {
+  computeBoardReorder,
   computeItemMove,
   computeListMove,
   computeQuickLinkReorder,
+  makeBoardDndId,
   makeColDndId,
   makeItemDndId,
   makeListDndId,
   makeQuickLinkDndId,
+  makeTrashDndId,
   parseDndId,
   sbmCollisionDetection,
 } from '../utils/dndHelpers';
@@ -186,5 +189,53 @@ describe('dndHelpers', () => {
       pointerCoordinates: { x: 260, y: 155 },
     } as never);
     expect(itemFallback[0]?.id).toBe(makeListDndId('l2'));
+  });
+
+  it('reorders boards horizontally via drag-and-drop', () => {
+    const boards = [
+      { id: 'b1', title: 'Home', columns: [[]] },
+      { id: 'b2', title: 'Work', columns: [[]] },
+      { id: 'b3', title: 'Privat', columns: [[]] },
+    ];
+    const reordered = computeBoardReorder(boards, makeBoardDndId('b3'), makeBoardDndId('b1'));
+    expect(reordered?.map((b) => b.id)).toEqual(['b3', 'b1', 'b2']);
+    expect(computeBoardReorder(boards, makeBoardDndId('b1'), makeBoardDndId('b1'))).toBeNull();
+    expect(computeBoardReorder(boards, 'list:l1', makeBoardDndId('b2'))).toBeNull();
+    expect(computeBoardReorder(boards, makeBoardDndId('missing'), makeBoardDndId('b2'))).toBeNull();
+    expect(parseDndId(makeTrashDndId('bookmark', 't1'))).toEqual({
+      kind: 'trash',
+      entryType: 'bookmark',
+      entryId: 't1',
+    });
+    expect(parseDndId(makeTrashDndId('list', 't2'))).toEqual({
+      kind: 'trash',
+      entryType: 'list',
+      entryId: 't2',
+    });
+
+    const trashBmHits = sbmCollisionDetection({
+      active: { id: makeTrashDndId('bookmark', 't1') },
+      collisionRect: { left: 250, top: 45, width: 100, height: 20, right: 350, bottom: 65 },
+      droppableRects: new Map([
+        [
+          makeListDndId('l2'),
+          { left: 240, top: 0, width: 200, height: 200, right: 440, bottom: 200 },
+        ],
+      ]),
+      droppableContainers: [{ id: makeListDndId('l2'), data: { current: {} } }],
+      pointerCoordinates: { x: 260, y: 55 },
+    } as never);
+    expect(trashBmHits[0]?.id).toBe(makeListDndId('l2'));
+
+    const trashListHits = sbmCollisionDetection({
+      active: { id: makeTrashDndId('list', 't2') },
+      collisionRect: { left: 460, top: 440, width: 100, height: 40, right: 560, bottom: 480 },
+      droppableRects: new Map([
+        [makeColDndId(2), { left: 450, top: 0, width: 200, height: 600, right: 650, bottom: 600 }],
+      ]),
+      droppableContainers: [{ id: makeColDndId(2), data: { current: {} } }],
+      pointerCoordinates: { x: 500, y: 450 },
+    } as never);
+    expect(trashListHits[0]?.id).toBe(makeColDndId(2));
   });
 });

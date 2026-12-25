@@ -1,6 +1,7 @@
 import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import {
+  ArrowRightLeft,
   ChevronDown,
   ChevronRight,
   ExternalLink,
@@ -32,6 +33,7 @@ interface BookmarkListCardProps {
   itemDndDisabled?: boolean;
   faviconVersion?: number;
   onToggleCollapse: () => void;
+  onTransferList?: () => void;
   onEditList: () => void;
   onDeleteList: () => void;
   onAddItem: () => void;
@@ -143,6 +145,7 @@ export function BookmarkListCard({
   itemDndDisabled = false,
   faviconVersion = 0,
   onToggleCollapse,
+  onTransferList,
   onEditList,
   onDeleteList,
   onAddItem,
@@ -240,6 +243,17 @@ export function BookmarkListCard({
               className="p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 cursor-pointer"
             >
               <ExternalLink className="w-3.5 h-3.5" />
+            </button>
+          )}
+          {onTransferList && (
+            <button
+              type="button"
+              aria-label={`Move or copy list ${list.title}`}
+              onClick={onTransferList}
+              title="Move or copy to another board"
+              className="p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 cursor-pointer"
+            >
+              <ArrowRightLeft className="w-3.5 h-3.5" />
             </button>
           )}
           <button

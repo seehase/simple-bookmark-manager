@@ -30,7 +30,12 @@ import {
   X,
 } from 'lucide-react';
 import type { Board, QuickLink, UserConfig } from '@sbm/shared';
-import { computeQuickLinkReorder, makeQuickLinkDndId } from '../utils/dndHelpers';
+import {
+  computeBoardReorder,
+  computeQuickLinkReorder,
+  makeBoardDndId,
+  makeQuickLinkDndId,
+} from '../utils/dndHelpers';
 import { ItemIcon } from './ItemIcon';
 import type { SettingsTab } from './Modals';
 
@@ -47,6 +52,7 @@ interface TopBarProps {
   onAddBoard: () => void;
   onRenameBoard: (board: Board) => void;
   onDeleteBoard: (board: Board) => void;
+  onReorderBoards: (nextBoards: Board[]) => void;
   onAddQuickLink: () => void;
   onEditQuickLink: (ql: QuickLink) => void;
   onDeleteQuickLink: (ql: QuickLink) => void;
@@ -54,10 +60,84 @@ interface TopBarProps {
   onAddList: () => void;
   onToggleTheme: () => void;
   onOpenSettings: (tab?: SettingsTab) => void;
+  onOpenTrash: () => void;
+  trashCount?: number;
+  trashOpen?: boolean;
   onRefreshIconCache: () => void;
   onOpenAbout: () => void;
   onLogout: () => void;
   faviconVersion?: number;
+}
+
+function SortableBoardTab({
+  board,
+  isActive,
+  canDelete,
+  onSelect,
+  onRename,
+  onDelete,
+}: {
+  board: Board;
+  isActive: boolean;
+  canDelete: boolean;
+  onSelect: () => void;
+  onRename: () => void;
+  onDelete: () => void;
+}) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+    id: makeBoardDndId(board.id),
+  });
+
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    opacity: isDragging ? 0.5 : 1,
+  };
+
+  return (
+    <div
+      ref={setNodeRef}
+      style={style}
+      className={`group inline-flex items-center rounded-lg text-xs font-medium transition-colors shrink-0 ${
+        isActive
+          ? 'bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800'
+          : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 border border-transparent'
+      }`}
+    >
+      <button
+        type="button"
+        onClick={onSelect}
+        title="Click to switch, drag to reorder"
+        className="px-2.5 py-1.5 cursor-grab active:cursor-grabbing"
+        {...attributes}
+        {...listeners}
+      >
+        {board.title}
+      </button>
+      {isActive && (
+        <span className="inline-flex items-center pr-1 gap-0.5">
+          <button
+            type="button"
+            aria-label={`Rename board ${board.title}`}
+            onClick={onRename}
+            className="p-0.5 rounded hover:bg-blue-100 dark:hover:bg-blue-900 cursor-pointer"
+          >
+            <Pencil className="w-3 h-3" />
+          </button>
+          {canDelete && (
+            <button
+              type="button"
+              aria-label={`Delete board ${board.title}`}
+              onClick={onDelete}
+              className="p-0.5 rounded hover:bg-red-100 dark:hover:bg-red-900/50 text-red-500 cursor-pointer"
+            >
+              <Trash2 className="w-3 h-3" />
+            </button>
+          )}
+        </span>
+      )}
+    </div>
+  );
 }
 
 function SortableQuickLinkPill({
@@ -148,6 +228,7 @@ export function TopBar({
   onAddBoard,
   onRenameBoard,
   onDeleteBoard,
+  onReorderBoards,
   onAddQuickLink,
   onEditQuickLink,
   onDeleteQuickLink,
@@ -155,6 +236,9 @@ export function TopBar({
   onAddList,
   onToggleTheme,
   onOpenSettings,
+  onOpenTrash,
+  trashCount = 0,
+  trashOpen = false,
   onRefreshIconCache,
   onOpenAbout,
   onLogout,
@@ -191,6 +275,18 @@ export function TopBar({
     onSearchSubmit();
   }
 
+  function handleBoardDragEnd(event: DragEndEvent) {
+    if (!event.over) return;
+    const reordered = computeBoardReorder(
+      config.boards,
+      String(event.active.id),
+      String(event.over.id),
+    );
+    if (reordered) {
+      onReorderBoards(reordered);
+    }
+  }
+
   function handleQuickLinkDragEnd(event: DragEndEvent) {
     if (!event.over || config.sortMode !== 'manual') return;
     const reordered = computeQuickLinkReorder(
@@ -220,51 +316,30 @@ export function TopBar({
           <span className="font-bold tracking-tight text-sm hidden sm:inline">SBM</span>
         </button>
 
-        {/* Board Tabs */}
+        {/* Board Tabs (drag-and-drop reorderable) */}
         <nav aria-label="Boards" className="flex items-center gap-1 overflow-x-auto">
-          {config.boards.map((board) => {
-            const isActive = board.id === activeBoard.id;
-            return (
-              <div
-                key={board.id}
-                className={`group inline-flex items-center rounded-lg text-xs font-medium transition-colors ${
-                  isActive
-                    ? 'bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800'
-                    : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 border border-transparent'
-                }`}
-              >
-                <button
-                  type="button"
-                  onClick={() => onSelectBoard(board.id)}
-                  className="px-2.5 py-1.5 cursor-pointer"
-                >
-                  {board.title}
-                </button>
-                {isActive && (
-                  <span className="inline-flex items-center pr-1 gap-0.5">
-                    <button
-                      type="button"
-                      aria-label={`Rename board ${board.title}`}
-                      onClick={() => onRenameBoard(board)}
-                      className="p-0.5 rounded hover:bg-blue-100 dark:hover:bg-blue-900 cursor-pointer"
-                    >
-                      <Pencil className="w-3 h-3" />
-                    </button>
-                    {config.boards.length > 1 && (
-                      <button
-                        type="button"
-                        aria-label={`Delete board ${board.title}`}
-                        onClick={() => onDeleteBoard(board)}
-                        className="p-0.5 rounded hover:bg-red-100 dark:hover:bg-red-900/50 text-red-500 cursor-pointer"
-                      >
-                        <Trash2 className="w-3 h-3" />
-                      </button>
-                    )}
-                  </span>
-                )}
-              </div>
-            );
-          })}
+          <DndContext
+            sensors={sensors}
+            collisionDetection={closestCenter}
+            onDragEnd={handleBoardDragEnd}
+          >
+            <SortableContext
+              items={config.boards.map((b) => makeBoardDndId(b.id))}
+              strategy={horizontalListSortingStrategy}
+            >
+              {config.boards.map((board) => (
+                <SortableBoardTab
+                  key={board.id}
+                  board={board}
+                  isActive={board.id === activeBoard.id}
+                  canDelete={config.boards.length > 1}
+                  onSelect={() => onSelectBoard(board.id)}
+                  onRename={() => onRenameBoard(board)}
+                  onDelete={() => onDeleteBoard(board)}
+                />
+              ))}
+            </SortableContext>
+          </DndContext>
           <button
             type="button"
             aria-label="New board"
@@ -311,6 +386,24 @@ export function TopBar({
           >
             <Plus className="w-3.5 h-3.5" />
             New List
+          </button>
+          <button
+            type="button"
+            aria-label="Open Trash"
+            onClick={onOpenTrash}
+            title="Trash (restore deleted bookmarks, lists & boards)"
+            className={`relative p-1.5 rounded-lg border cursor-pointer transition-colors ${
+              trashOpen
+                ? 'border-blue-500 bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-300'
+                : 'border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
+            }`}
+          >
+            <Trash2 className="w-4 h-4" />
+            {trashCount > 0 && (
+              <span className="absolute -top-1.5 -right-1.5 min-w-[16px] h-4 px-1 rounded-full bg-red-600 text-white text-[10px] font-bold inline-flex items-center justify-center leading-none">
+                {trashCount > 99 ? '99+' : trashCount}
+              </span>
+            )}
           </button>
           <button
             type="button"
@@ -405,6 +498,18 @@ export function TopBar({
                 >
                   <Settings className="w-3.5 h-3.5 text-slate-400" />
                   Settings
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onOpenTrash();
+                  }}
+                  className="w-full flex items-center gap-2 px-3 py-2 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5 text-slate-400" />
+                  Trash
                 </button>
                 {isAdmin && (
                   <button

@@ -4,8 +4,10 @@ import crypto from 'node:crypto';
 import {
   UUID_REGEX,
   bookmarkListSchema,
+  trashEntrySchema,
   userConfigSchema,
   type BookmarkList,
+  type TrashEntry,
   type UserConfig,
   type WorkspacePayload,
 } from '@sbm/shared';
@@ -207,6 +209,33 @@ export class UserStorageService {
     this.assertUuid(userId, 'userId');
     this.assertUuid(listId, 'listId');
     return this.resolveInsideRoot('users', userId, 'lists', `${listId}.json`);
+  }
+
+  private userTrashPath(userId: string): string {
+    this.assertUuid(userId, 'userId');
+    return this.resolveInsideRoot('users', userId, 'trash.json');
+  }
+
+  async readTrash(userId: string): Promise<TrashEntry[]> {
+    const raw = await this.readJsonOrNull<unknown>(this.userTrashPath(userId));
+    if (!Array.isArray(raw)) return [];
+    const parsed: TrashEntry[] = [];
+    for (const item of raw) {
+      const res = trashEntrySchema.safeParse(item);
+      if (res.success) parsed.push(res.data);
+    }
+    return parsed;
+  }
+
+  async writeTrash(userId: string, entries: TrashEntry[]): Promise<TrashEntry[]> {
+    const trimmed = entries.slice(0, 100);
+    await this.writeJsonAtomic(this.userTrashPath(userId), trimmed);
+    return trimmed;
+  }
+
+  async addTrashEntry(userId: string, entry: TrashEntry): Promise<TrashEntry[]> {
+    const existing = await this.readTrash(userId);
+    return this.writeTrash(userId, [entry, ...existing]);
   }
 
   private userIconPaths(userId: string, iconId: string): { binPath: string; metaPath: string } {

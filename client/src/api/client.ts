@@ -6,6 +6,7 @@ import type {
   HealthResponse,
   IconConfig,
   InviteSummary,
+  TrashEntry,
   UserConfig,
   UserPublic,
   WorkspacePayload,
@@ -237,6 +238,22 @@ export const workspaceApi = {
     });
   },
 
+  deleteBookmark(listId: string, itemId: string): Promise<{ list: BookmarkList }> {
+    return apiFetch<{ list: BookmarkList }>(`/api/lists/${listId}/items/${itemId}`, {
+      method: 'DELETE',
+    });
+  },
+
+  transferList(
+    listId: string,
+    payload: { targetBoardId: string; mode: 'move' | 'copy'; targetColumnIndex?: number },
+  ): Promise<{ list: BookmarkList; config: UserConfig }> {
+    return apiFetch<{ list: BookmarkList; config: UserConfig }>(`/api/lists/${listId}/transfer`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
   moveItem(payload: {
     sourceListId: string;
     targetListId: string;
@@ -281,6 +298,36 @@ export const toolsApi = {
     return apiFetch<{ iconId: string; mime: string }>('/api/user-icons/upload', {
       method: 'POST',
       body: JSON.stringify({ dataBase64 }),
+    });
+  },
+};
+
+export const trashApi = {
+  list(): Promise<{ items: TrashEntry[] }> {
+    return apiFetch<{ items: TrashEntry[] }>('/api/trash');
+  },
+  restore(
+    entryId: string,
+    target?: {
+      targetBoardId?: string;
+      targetColumnIndex?: number;
+      targetListId?: string;
+      targetIndex?: number;
+    },
+  ): Promise<{ workspace: WorkspacePayload }> {
+    return apiFetch<{ workspace: WorkspacePayload }>(`/api/trash/${entryId}/restore`, {
+      method: 'POST',
+      body: JSON.stringify(target ?? {}),
+    });
+  },
+  remove(entryId: string): Promise<{ ok: boolean }> {
+    return apiFetch<{ ok: boolean }>(`/api/trash/${entryId}`, {
+      method: 'DELETE',
+    });
+  },
+  empty(): Promise<{ ok: boolean }> {
+    return apiFetch<{ ok: boolean }>('/api/trash', {
+      method: 'DELETE',
     });
   },
 };

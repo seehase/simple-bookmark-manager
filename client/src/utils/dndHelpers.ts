@@ -1,12 +1,13 @@
 import { closestCenter, pointerWithin, type CollisionDetection } from '@dnd-kit/core';
 import { arrayMove } from '@dnd-kit/sortable';
-import type { BookmarkList, QuickLink } from '@sbm/shared';
+import type { Board, BookmarkList, QuickLink } from '@sbm/shared';
 
 export type ParsedDndId =
   | { kind: 'item'; listId: string; itemId: string }
   | { kind: 'list'; listId: string }
   | { kind: 'col'; colIndex: number }
   | { kind: 'ql'; quickLinkId: string }
+  | { kind: 'trash'; entryType: 'bookmark' | 'list'; entryId: string }
   | { kind: 'unknown' };
 
 export function makeItemDndId(listId: string, itemId: string): string {
@@ -25,6 +26,10 @@ export function makeQuickLinkDndId(quickLinkId: string): string {
   return `ql:${quickLinkId}`;
 }
 
+export function makeTrashDndId(entryType: 'bookmark' | 'list', entryId: string): string {
+  return `trash:${entryType}:${entryId}`;
+}
+
 export function parseDndId(raw: string): ParsedDndId {
   if (raw.startsWith('item:')) {
     const parts = raw.split(':');
@@ -40,6 +45,11 @@ export function parseDndId(raw: string): ParsedDndId {
     }
   } else if (raw.startsWith('ql:')) {
     return { kind: 'ql', quickLinkId: raw.slice(3) };
+  } else if (raw.startsWith('trash:')) {
+    const parts = raw.split(':');
+    if (parts.length === 3 && (parts[1] === 'bookmark' || parts[1] === 'list')) {
+      return { kind: 'trash', entryType: parts[1], entryId: parts[2] };
+    }
   }
   return { kind: 'unknown' };
 }
@@ -173,6 +183,25 @@ export function computeItemMove(
   };
 }
 
+export function makeBoardDndId(boardId: string): string {
+  return `board:${boardId}`;
+}
+
+export function computeBoardReorder(
+  boards: Board[],
+  activeRawId: string,
+  overRawId: string,
+): Board[] | null {
+  if (!activeRawId.startsWith('board:') || !overRawId.startsWith('board:')) return null;
+  const activeId = activeRawId.slice(6);
+  const overId = overRawId.slice(6);
+  if (activeId === overId) return null;
+  const fromIdx = boards.findIndex((b) => b.id === activeId);
+  const toIdx = boards.findIndex((b) => b.id === overId);
+  if (fromIdx === -1 || toIdx === -1) return null;
+  return arrayMove(boards, fromIdx, toIdx);
+}
+
 export function computeQuickLinkReorder(
   quickLinks: QuickLink[],
   activeRawId: string,
@@ -202,7 +231,10 @@ export const sbmCollisionDetection: CollisionDetection = (args) => {
   const activeRaw = String(args.active.id);
   const activeParsed = parseDndId(activeRaw);
 
-  if (activeParsed.kind === 'list') {
+  if (
+    activeParsed.kind === 'list' ||
+    (activeParsed.kind === 'trash' && activeParsed.entryType === 'list')
+  ) {
     const validContainers = args.droppableContainers.filter((container) => {
       const id = String(container.id);
       if (id === activeRaw) return false;
@@ -221,7 +253,10 @@ export const sbmCollisionDetection: CollisionDetection = (args) => {
     return closestCenter(filteredArgs);
   }
 
-  if (activeParsed.kind === 'item') {
+  if (
+    activeParsed.kind === 'item' ||
+    (activeParsed.kind === 'trash' && activeParsed.entryType === 'bookmark')
+  ) {
     const validContainers = args.droppableContainers.filter((container) => {
       const parsed = parseDndId(String(container.id));
       return parsed.kind === 'item' || parsed.kind === 'list';
