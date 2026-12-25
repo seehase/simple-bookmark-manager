@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
+import net from 'node:net';
 import path from 'node:path';
 import type { UserStorageService } from '../storage/userStorage.js';
 import {
@@ -7,6 +8,7 @@ import {
   assertPublicHostname,
   detectImageContentType,
   extractFaviconUrl,
+  isPrivateIp,
   safeFetchBytes,
 } from '../security/safeFetch.js';
 
@@ -254,17 +256,26 @@ export class FaviconCacheService {
     const domain = rawDomain.trim().toLowerCase();
     const now = Date.now();
 
-    // 1. Check in-memory global LRU cache
+    // 1. Immediately reject explicit local/private literal hosts (SSRF guard -> 400)
+    const bare = domain.replace(/^\[|\]$/g, '');
+    if (
+      !bare ||
+      bare === 'localhost' ||
+      bare.endsWith('.localhost') ||
+      bare.endsWith('.local') ||
+      (net.isIP(bare) && isPrivateIp(bare))
+    ) {
+      throw new SsrfError('Private or local hostnames are not allowed');
+    }
+
+    // 2. Check in-memory global LRU cache (instant, skips DNS)
     const mem = this.memoryCache.get(domain);
     if (mem && mem.expiresAt > now) {
       this.setMemory(domain, mem);
       return mem;
     }
 
-    // 2. Validate hostname is public (SSRF guard) before disk/network lookup
-    await this.checkHostname(domain);
-
-    // 3. Check persistent global disk cache
+    // 3. Check persistent global disk cache (skips DNS & network)
     const disk = await this.readFromDisk(domain, now);
     if (disk) {
       this.setMemory(domain, disk);
@@ -278,7 +289,21 @@ export class FaviconCacheService {
     }
 
     const fetchPromise = (async (): Promise<CachedFaviconResult> => {
-      const fetched = await this.fetchUpstreamFavicon(domain);
+      let fetched: { buffer: Buffer; mime: string } | null = null;
+      try {
+        // Validate DNS resolves strictly to public IPs before any outbound fetch.
+        // If a corporate/VPN/intranet domain is unresolvable or resolves to a private IP,
+        // never fetch it — cache a 'miss' so the client gets a clean 200 monogram SVG
+        // without spamming 400 errors or repeating DNS lookups.
+        await this.checkHostname(domain);
+        fetched = await this.fetchUpstreamFavicon(domain);
+      } catch (err) {
+        if (!(err instanceof SsrfError)) {
+          throw err;
+        }
+        fetched = null;
+      }
+
       const result: CachedFaviconResult = fetched
         ? {
             status: 'hit',

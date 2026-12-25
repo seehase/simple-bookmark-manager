@@ -4,7 +4,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { UserStorageService } from '../storage/userStorage.js';
 import { FaviconCacheService, buildMonogramSvg } from '../services/faviconCache.js';
-import { extractFaviconUrl } from '../security/safeFetch.js';
+import { SsrfError, extractFaviconUrl } from '../security/safeFetch.js';
 
 const SAMPLE_PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
@@ -111,5 +111,29 @@ describe('FaviconCacheService (Global Host-Keyed Cache)', () => {
     expect(cleared.cacheVersion).toBeGreaterThan(0);
     await cacheRestarted.getFavicon('noicon.example');
     expect(fetchBytes.mock.calls.length).toBeGreaterThan(callsAfterMiss1);
+  });
+
+  it('caches a miss without fetching when a domain fails DNS or resolves to a private IP, while still rejecting literal private hosts', async () => {
+    const fetchBytes = vi.fn(async () => ({ buffer: SAMPLE_PNG, contentType: 'image/png' }));
+    const checkHostname = vi.fn(async () => {
+      throw new SsrfError('Hostname resolves to a private IP address');
+    });
+
+    const cache = new FaviconCacheService(storage, { fetchBytes, checkHostname });
+
+    // Literal private/local hosts are still immediately rejected with SsrfError (400)
+    await expect(cache.getFavicon('127.0.0.1')).rejects.toThrow(SsrfError);
+    await expect(cache.getFavicon('localhost')).rejects.toThrow(SsrfError);
+
+    // Intranet/VPN domain returns cached miss without making any outbound fetch
+    const r1 = await cache.getFavicon('jira.internal.corp');
+    expect(r1.status).toBe('miss');
+    expect(fetchBytes).not.toHaveBeenCalled();
+    expect(checkHostname).toHaveBeenCalledTimes(1);
+
+    // Second lookup hits cache without even re-running DNS
+    const r2 = await cache.getFavicon('jira.internal.corp');
+    expect(r2.status).toBe('miss');
+    expect(checkHostname).toHaveBeenCalledTimes(1);
   });
 });
