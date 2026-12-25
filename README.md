@@ -93,6 +93,7 @@ Pre-configured IDE run configurations loading `.env.local` are included for:
 
 - [User Guide](docs/user-guide.md)
 - [Local Container Testing (Docker & Podman)](docs/local-container.md)
+- [vServer Deployment Guide (Docker + GHCR + HTTPS)](docs/vserver-deployment.md)
 - [Architecture](docs/architecture.md)
 - [Implementation & Developer Guide](docs/implementation.md)
 - [Agent Handbook](AGENT.md)
