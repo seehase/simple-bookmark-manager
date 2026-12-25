@@ -89,6 +89,7 @@ function SortableQuickLinkPill({
         <button
           type="button"
           aria-label={`Edit quick link ${ql.title}`}
+          onPointerDown={(e) => e.stopPropagation()}
           onClick={() => onEdit(ql)}
           className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
         >
@@ -97,6 +98,7 @@ function SortableQuickLinkPill({
         <button
           type="button"
           aria-label={`Delete quick link ${ql.title}`}
+          onPointerDown={(e) => e.stopPropagation()}
           onClick={() => onDelete(ql)}
           className="text-slate-400 hover:text-red-500 cursor-pointer"
         >

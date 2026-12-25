@@ -39,8 +39,15 @@ describe('dndHelpers', () => {
     const intoEmpty = computeListMove(columns, 'l3', makeColDndId(2));
     expect(intoEmpty).toEqual([['l1', 'l2'], [], ['l3']]);
 
-    // No-op when dropped on self
+    // Dropped onto an item inside another column
+    const ontoItem = computeListMove(columns, 'l1', makeItemDndId('l3', 'i9'));
+    expect(ontoItem).toEqual([['l2'], ['l1', 'l3'], []]);
+
+    // No-op & invalid targets
     expect(computeListMove(columns, 'l1', makeListDndId('l1'))).toBeNull();
+    expect(computeListMove(columns, 'missing', makeListDndId('l2'))).toBeNull();
+    expect(computeListMove(columns, 'l1', 'invalid')).toBeNull();
+    expect(computeListMove(columns, 'l1', makeColDndId(99))).toBeNull();
   });
 
   it('reorders items within a list and moves items across lists (including empty lists)', () => {
@@ -78,8 +85,12 @@ describe('dndHelpers', () => {
     expect(cross?.nextLists.l1.items.map((i) => i.id)).toEqual(['i2']);
     expect(cross?.nextLists.l2.items.map((i) => i.id)).toEqual(['i1']);
 
-    // No-op on same item
+    // No-op & invalid targets
     expect(computeItemMove(lists, 'l1', 'i1', makeItemDndId('l1', 'i1'))).toBeNull();
+    expect(computeItemMove(lists, 'l1', 'i1', makeListDndId('l1'))).toBeNull();
+    expect(computeItemMove(lists, 'l1', 'i1', makeColDndId(0))).toBeNull();
+    expect(computeItemMove(lists, 'missing', 'i1', makeListDndId('l2'))).toBeNull();
+    expect(computeItemMove(lists, 'l1', 'missing', makeListDndId('l2'))).toBeNull();
   });
 
   it('reorders quick links horizontally', () => {
