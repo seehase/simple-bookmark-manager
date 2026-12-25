@@ -1,0 +1,29 @@
+# Changelog
+
+## [0.2.0](https://github.com/seehase/simple-bookmark-manager/compare/simple-bookmark-manager-v0.1.0...simple-bookmark-manager-v0.2.0) (2026-12-25)
+
+
+### Features
+
+* add About/Disclaimer modal with GitHub link, clickable SBM logo, user menu entry, and subtle footer ([7863881](https://github.com/seehase/simple-bookmark-manager/commit/78638816b1c74a94071ed1a161deffc10ff4e238))
+* add global host-keyed favicon cache with LRU, disk persistence, dedup, and HTML icon discovery ([0dc380c](https://github.com/seehase/simple-bookmark-manager/commit/0dc380c0cf79109dd5ebf944f0fcb20f3652d47d))
+* add invite-only registration mode (default), bootstrap invite, and invite management ([0b0cdb7](https://github.com/seehase/simple-bookmark-manager/commit/0b0cdb7c93a4320c904d12a7ced4f22569c3a2c4))
+* add multi-board/Chrome HTML import, Appearance & Preferences settings, User Menu, and ignore .vscode ([cfd50ea](https://github.com/seehase/simple-bookmark-manager/commit/cfd50ea3c08d8b288d02065f96e22fcdab928de8))
+* add per-user alternative icon URL and private icon upload bypassing global cache ([1f71bc9](https://github.com/seehase/simple-bookmark-manager/commit/1f71bc980b5b5f5f2fe8bb3bd99109e4d61d5bd1))
+* serve cached monogram SVG for missing favicons, skip LAN icon fetches, and add Refresh Icon Cache ([aa33684](https://github.com/seehase/simple-bookmark-manager/commit/aa33684554c6f2cc4123e01680d97bd1bceab5df))
+
+
+### Bug Fixes
+
+* avoid splitting UTF-16 surrogate pairs in ItemIcon labelChar causing URIError ([066d7ba](https://github.com/seehase/simple-bookmark-manager/commit/066d7baec8d9e90593beb788b0b205f7c860cce6))
+* cache intranet/unresolvable favicon misses as 200 monogram SVGs instead of 400 errors ([08647c6](https://github.com/seehase/simple-bookmark-manager/commit/08647c6573066a328a7396ce5596d2f7ce3986be))
+* improve list drag-and-drop with type-aware collision detection, DragOverlay, and full-height empty columns ([13fb397](https://github.com/seehase/simple-bookmark-manager/commit/13fb397dc0df720067f492474bea34d77df13737))
+* phase 1 review findings (80%+ coverage and vitest config) ([8d9f7a4](https://github.com/seehase/simple-bookmark-manager/commit/8d9f7a4f813665bba27bdfaf7ed4cd1ea0688bb2))
+* phase 2 review findings (zero lint warnings and timing-safe login) ([4ce3213](https://github.com/seehase/simple-bookmark-manager/commit/4ce3213d0e16df451337ebd7fb502ec748c04350))
+* phase 3 review findings (80%+ coverage across all metrics) ([9d88c3b](https://github.com/seehase/simple-bookmark-manager/commit/9d88c3b78ca2c8c6a1b4c2159c94dc14b45afb02))
+* phase 4 review findings (pointer stopPropagation and DnD edge-case coverage) ([f9a54c8](https://github.com/seehase/simple-bookmark-manager/commit/f9a54c8f145c02eb74835d5a704642d478526e9e))
+* phase 5 review findings (keyboard UX, bookmarklet, and Fetch Title coverage) ([c527aed](https://github.com/seehase/simple-bookmark-manager/commit/c527aed1e4c11331a42a7130c5380e8c483fa2bd))
+* phase 6 review findings (workspace wildcard for release-please SemVer) ([a8e9000](https://github.com/seehase/simple-bookmark-manager/commit/a8e9000d6efbcc838e80b1d403209ed6102d04bc))
+* prevent stale index.html caching on /assets fallback and add React error boundary ([cc170b7](https://github.com/seehase/simple-bookmark-manager/commit/cc170b700e20d36054ab0817ce0b28f25b2d9f30))
+* **security:** unify invite file locking, cap per-user icon uploads, and restrict global cache refresh to admins ([f7f88d7](https://github.com/seehase/simple-bookmark-manager/commit/f7f88d7a9f8b121b1f3892eca9390da5a7cbefb8))
+* support PUID/PGID in docker-compose.yml for macOS Podman and NAS mounts ([c42c4b6](https://github.com/seehase/simple-bookmark-manager/commit/c42c4b617a51db0a98bb967dffc79e613bea2e58))
