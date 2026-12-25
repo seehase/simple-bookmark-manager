@@ -136,10 +136,22 @@ export async function createApp(config: AppConfig): Promise<CreateAppResult> {
     res.status(404).json({ error: 'Not found' });
   });
 
-  // Serve built React SPA in production when dist exists
+  // Serve built React SPA when dist exists
   if (fs.existsSync(config.clientDistDir)) {
-    app.use(express.static(config.clientDistDir));
+    app.use(
+      express.static(config.clientDistDir, {
+        setHeaders(res, filePath) {
+          if (filePath.endsWith(`${path.sep}index.html`)) {
+            res.setHeader('Cache-Control', 'no-cache');
+          }
+        },
+      }),
+    );
+    app.get('/assets/*', (_req: Request, res: Response) => {
+      res.status(404).end();
+    });
     app.get('*', (_req: Request, res: Response) => {
+      res.setHeader('Cache-Control', 'no-cache');
       res.sendFile(path.join(config.clientDistDir, 'index.html'));
     });
   }

@@ -1,8 +1,41 @@
-import { useCallback, useEffect, useState } from 'react';
+import { Component, useCallback, useEffect, useState, type ReactNode } from 'react';
 import type { UserConfig, UserPublic } from '@sbm/shared';
 import { authApi } from './api/client';
 import { AuthView } from './components/AuthView';
 import { WorkspaceView } from './components/WorkspaceView';
+
+class AppErrorBoundary extends Component<{ children: ReactNode }, { errorMessage: string | null }> {
+  state = { errorMessage: null as string | null };
+
+  static getDerivedStateFromError(error: unknown) {
+    return { errorMessage: error instanceof Error ? error.message : String(error) };
+  }
+
+  render() {
+    if (this.state.errorMessage) {
+      return (
+        <main className="min-h-screen flex items-center justify-center p-6">
+          <div className="max-w-md rounded-xl border border-red-300 dark:border-red-800 bg-white dark:bg-slate-900 p-6 space-y-3">
+            <h1 className="text-base font-semibold text-red-600 dark:text-red-400">
+              Something went wrong rendering SBM
+            </h1>
+            <p className="text-xs text-slate-600 dark:text-slate-300 break-words">
+              {this.state.errorMessage}
+            </p>
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium px-3 py-1.5 cursor-pointer"
+            >
+              Reload
+            </button>
+          </div>
+        </main>
+      );
+    }
+    return this.props.children;
+  }
+}
 
 export function App() {
   const [user, setUser] = useState<UserPublic | null>(null);
@@ -68,11 +101,13 @@ export function App() {
   }
 
   return (
-    <WorkspaceView
-      user={user}
-      backendVersion={backendVersion}
-      onThemeChange={applyTheme}
-      onLogout={() => void handleLogout()}
-    />
+    <AppErrorBoundary>
+      <WorkspaceView
+        user={user}
+        backendVersion={backendVersion}
+        onThemeChange={applyTheme}
+        onLogout={() => void handleLogout()}
+      />
+    </AppErrorBoundary>
   );
 }
