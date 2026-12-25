@@ -83,15 +83,14 @@ podman build -t sbm:local .
 
 ### Using `podman compose` (Alternative)
 
-If you prefer Compose with Podman:
+Use the included `podman-compose.override.yml` (which sets `userns_mode: 'keep-id:uid=1000,gid=1000'` so the non-root `node` user inside the container can write to `./data`):
 
 ```bash
-podman compose up -d --build
-podman compose logs -f
-podman compose down
+mkdir -p ./data
+podman compose -f docker-compose.yml -f podman-compose.override.yml up -d --build
+podman compose -f docker-compose.yml -f podman-compose.override.yml logs -f
+podman compose -f docker-compose.yml -f podman-compose.override.yml down
 ```
-
-If you see `EACCES: permission denied` on `/data` with rootless Podman Compose, either run via `podman run --userns=keep-id:uid=1000,gid=1000` above or use a named Podman volume instead of a host bind mount.
 
 ## Option 2: Docker Compose
 
