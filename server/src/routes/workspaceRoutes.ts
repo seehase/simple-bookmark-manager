@@ -184,8 +184,11 @@ export function createWorkspaceRouter(
     const result = await storage.withLock(`user:${userId}`, async () => {
       const current = await storage.readUserConfig(userId);
       if (!current) return null;
-      if (current.boards.length >= 20) {
-        return { error: 'Maximum number of boards reached (20)', status: 400 as const };
+      if (current.boards.length >= config.maxBoardsPerUser) {
+        return {
+          error: `Maximum number of boards reached (${config.maxBoardsPerUser})`,
+          status: 400 as const,
+        };
       }
 
       const newBoard: Board = {
@@ -328,6 +331,25 @@ export function createWorkspaceRouter(
       const current = await storage.readUserConfig(userId);
       if (!current) return null;
 
+      const allLists = await storage.readAllLists(userId);
+      const existingListCount = Object.keys(allLists).length;
+      if (existingListCount >= config.maxListsPerUser) {
+        return {
+          error: `Maximum number of lists reached (${config.maxListsPerUser})`,
+          status: 400 as const,
+        };
+      }
+      const existingBookmarkCount = Object.values(allLists).reduce(
+        (sum, l) => sum + l.items.length,
+        0,
+      );
+      if (existingBookmarkCount + parsed.data.items.length > config.maxBookmarksPerUser) {
+        return {
+          error: `Maximum number of bookmarks reached (${config.maxBookmarksPerUser})`,
+          status: 400 as const,
+        };
+      }
+
       const targetBoardId = parsed.data.boardId ?? current.activeBoardId;
       const boardIdx = current.boards.findIndex((b) => b.id === targetBoardId);
       if (boardIdx === -1) return { error: 'Board not found', status: 404 as const };
@@ -457,6 +479,20 @@ export function createWorkspaceRouter(
       }
 
       // mode === 'copy': create a fresh list UUID + fresh item UUIDs
+      const allLists = await storage.readAllLists(userId);
+      if (Object.keys(allLists).length >= config.maxListsPerUser) {
+        return {
+          error: `Maximum number of lists reached (${config.maxListsPerUser})`,
+          status: 400 as const,
+        };
+      }
+      const totalBookmarks = Object.values(allLists).reduce((sum, l) => sum + l.items.length, 0);
+      if (totalBookmarks + existing.items.length > config.maxBookmarksPerUser) {
+        return {
+          error: `Maximum number of bookmarks reached (${config.maxBookmarksPerUser})`,
+          status: 400 as const,
+        };
+      }
       const copiedList: BookmarkList = {
         ...existing,
         id: crypto.randomUUID(),
@@ -501,20 +537,40 @@ export function createWorkspaceRouter(
     }
 
     const userId = req.user!.id;
-    const updated = await storage.withLock(`user:${userId}`, async () => {
+    const result = await storage.withLock(`user:${userId}`, async () => {
       const existing = await storage.readList(userId, listId);
       if (!existing) return null;
-      return storage.writeList(userId, {
+
+      if (parsed.data.items && parsed.data.items.length > existing.items.length) {
+        const allLists = await storage.readAllLists(userId);
+        const otherBookmarks = Object.values(allLists).reduce(
+          (sum, l) => (l.id === listId ? sum : sum + l.items.length),
+          0,
+        );
+        if (otherBookmarks + parsed.data.items.length > config.maxBookmarksPerUser) {
+          return {
+            error: `Maximum number of bookmarks reached (${config.maxBookmarksPerUser})`,
+            status: 400 as const,
+          };
+        }
+      }
+
+      const saved = await storage.writeList(userId, {
         ...existing,
         ...parsed.data,
       });
+      return { list: saved };
     });
 
-    if (!updated) {
+    if (!result) {
       res.status(404).json({ error: 'List not found' });
       return;
     }
-    res.json({ list: updated });
+    if ('error' in result && result.status) {
+      res.status(result.status).json({ error: result.error });
+      return;
+    }
+    res.json(result);
   });
 
   // DELETE /api/lists/:listId — archive list to Trash and remove from board columns

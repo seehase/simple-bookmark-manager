@@ -89,6 +89,9 @@ export class AuthService {
       needsBootstrap,
       bootstrapInviteIssued,
       inviteExpiryDays: this.config.inviteExpiryDays,
+      requirePow: this.config.requirePowOnRegister,
+      allowIconUploads: this.config.allowIconUploads,
+      allowIconUrlProxy: this.config.allowIconUrlProxy,
     };
   }
 
@@ -187,6 +190,10 @@ export class AuthService {
     const createdUser = await this.storage.withLock('global:users', async () =>
       this.storage.withLock('global:invites', async () => {
         const users = await this.storage.readUsers();
+
+        if (this.config.maxUsers > 0 && users.length >= this.config.maxUsers) {
+          throw new AuthError('Maximum number of accounts reached on this server', 403);
+        }
 
         if (users.some((u) => u.username.toLowerCase() === normalized)) {
           throw new AuthError('Username is already taken', 409);

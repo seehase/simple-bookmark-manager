@@ -41,6 +41,8 @@ interface DiskFaviconMeta {
 const DEFAULT_HIT_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
 const DEFAULT_MISS_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days (or until manual refresh)
 const MAX_MEMORY_ENTRIES = 1000;
+const DEFAULT_MAX_DISK_BYTES = 100 * 1024 * 1024; // 100 MB
+const DEFAULT_MAX_DISK_HOSTS = 5000;
 
 const MONOGRAM_PALETTE = [
   '#2563eb',
@@ -83,21 +85,28 @@ export class FaviconCacheService {
   private readonly inFlight = new Map<string, Promise<CachedFaviconResult>>();
   private readonly hitTtlMs: number;
   private readonly missTtlMs: number;
+  private readonly maxDiskBytes: number;
+  private readonly maxDiskHosts: number;
   private readonly fetchBytes: FaviconFetchFn;
   private readonly checkHostname: HostnameCheckFn;
   private cacheVersion = Date.now();
+  private writesSinceEvict = 0;
 
   constructor(
     private readonly storage: UserStorageService,
     options: {
       hitTtlMs?: number;
       missTtlMs?: number;
+      maxDiskBytes?: number;
+      maxDiskHosts?: number;
       fetchBytes?: FaviconFetchFn;
       checkHostname?: HostnameCheckFn;
     } = {},
   ) {
     this.hitTtlMs = options.hitTtlMs ?? DEFAULT_HIT_TTL_MS;
     this.missTtlMs = options.missTtlMs ?? DEFAULT_MISS_TTL_MS;
+    this.maxDiskBytes = options.maxDiskBytes ?? DEFAULT_MAX_DISK_BYTES;
+    this.maxDiskHosts = options.maxDiskHosts ?? DEFAULT_MAX_DISK_HOSTS;
     this.fetchBytes = options.fetchBytes ?? safeFetchBytes;
     this.checkHostname = options.checkHostname ?? assertPublicHostname;
   }
@@ -174,6 +183,72 @@ export class FaviconCacheService {
       await fs.rename(tmpBin, binPath);
     }
     await this.storage.writeJsonAtomic(metaPath, meta);
+
+    this.writesSinceEvict += 1;
+    if (this.writesSinceEvict >= 10) {
+      this.writesSinceEvict = 0;
+      await this.evictDiskCacheIfNeeded().catch(() => {});
+    }
+  }
+
+  /**
+   * Enforces disk size (maxDiskBytes) and host count (maxDiskHosts) caps on the global
+   * favicon cache by evicting the oldest entries first (LRU by fetchedAt).
+   */
+  async evictDiskCacheIfNeeded(): Promise<number> {
+    const dir = this.storage.resolveInsideRoot('cache', 'favicons');
+    let files: string[];
+    try {
+      files = await fs.readdir(dir);
+    } catch {
+      return 0;
+    }
+
+    const metaFiles = files.filter((f) => f.endsWith('.meta.json'));
+    const entries: { hash: string; fetchedAt: number; bytes: number }[] = [];
+    let totalBytes = 0;
+
+    for (const mf of metaFiles) {
+      const hash = mf.slice(0, -'.meta.json'.length);
+      const metaPath = this.storage.resolveInsideRoot('cache', 'favicons', mf);
+      const binPath = this.storage.resolveInsideRoot('cache', 'favicons', `${hash}.bin`);
+      const [metaStat, binStat] = await Promise.all([
+        fs.stat(metaPath).catch(() => null),
+        fs.stat(binPath).catch(() => null),
+      ]);
+      const bytes = (metaStat?.size ?? 0) + (binStat?.size ?? 0);
+      let fetchedAt = metaStat?.mtimeMs ?? 0;
+      try {
+        const parsed = JSON.parse(await fs.readFile(metaPath, 'utf-8')) as Partial<DiskFaviconMeta>;
+        if (typeof parsed.fetchedAt === 'number') fetchedAt = parsed.fetchedAt;
+      } catch {
+        // Use mtime fallback
+      }
+      totalBytes += bytes;
+      entries.push({ hash, fetchedAt, bytes });
+    }
+
+    if (entries.length <= this.maxDiskHosts && totalBytes <= this.maxDiskBytes) {
+      return 0;
+    }
+
+    entries.sort((a, b) => a.fetchedAt - b.fetchedAt);
+    let evicted = 0;
+    let remainingHosts = entries.length;
+    for (const item of entries) {
+      if (remainingHosts <= this.maxDiskHosts && totalBytes <= this.maxDiskBytes) break;
+      const metaPath = this.storage.resolveInsideRoot(
+        'cache',
+        'favicons',
+        `${item.hash}.meta.json`,
+      );
+      const binPath = this.storage.resolveInsideRoot('cache', 'favicons', `${item.hash}.bin`);
+      await Promise.all([fs.unlink(metaPath).catch(() => {}), fs.unlink(binPath).catch(() => {})]);
+      totalBytes -= item.bytes;
+      remainingHosts -= 1;
+      evicted += 1;
+    }
+    return evicted;
   }
 
   private async fetchUpstreamFavicon(

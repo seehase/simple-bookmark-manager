@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { Jimp } from 'jimp';
 import request from 'supertest';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../app.js';
@@ -107,8 +108,17 @@ describe('Tools API (Favicon SSRF, Metadata, Import/Export)', () => {
       });
     expect(svgUpload.status).toBe(400);
 
-    // Accepts valid PNG upload
-    const pngBytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    // Rejects truncated/corrupt PNG magic header (prevents polyglot/malformed uploads)
+    const corruptPng = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const corruptRes = await alice
+      .post('/api/user-icons/upload')
+      .set('X-CSRF-Token', csrfA)
+      .send({ dataBase64: `data:image/png;base64,${corruptPng.toString('base64')}` });
+    expect(corruptRes.status).toBe(400);
+
+    // Accepts valid PNG upload (admin is allowed even when ALLOW_ICON_UPLOADS=false) and re-encodes to clean 64x64 PNG
+    const validImage = new Jimp({ width: 128, height: 128, color: 0x3b82f6ff });
+    const pngBytes = await validImage.getBuffer('image/png');
     const pngUpload = await alice
       .post('/api/user-icons/upload')
       .set('X-CSRF-Token', csrfA)
@@ -116,17 +126,31 @@ describe('Tools API (Favicon SSRF, Metadata, Import/Export)', () => {
     expect(pngUpload.status).toBe(201);
     const iconId = pngUpload.body.iconId as string;
 
-    // Alice can fetch her own uploaded icon
+    // Alice can fetch her own uploaded icon (re-encoded to <=64x64 PNG)
     const aliceFetch = await alice.get(`/api/user-icons/${iconId}`);
     expect(aliceFetch.status).toBe(200);
     expect(aliceFetch.headers['content-type']).toContain('image/png');
     expect(aliceFetch.headers['x-content-type-options']).toBe('nosniff');
+    const decoded = await Jimp.fromBuffer(aliceFetch.body as Buffer);
+    expect(decoded.width).toBeLessThanOrEqual(64);
+    expect(decoded.height).toBeLessThanOrEqual(64);
 
-    // Bob (non-admin) cannot access Alice's private uploaded icon or clear global favicon cache
+    // Bob (non-admin) cannot access Alice's private uploaded icon, upload icons when disabled, proxy URLs when disabled, or clear global favicon cache
     const bobFetch = await bob.get(`/api/user-icons/${iconId}`);
     expect(bobFetch.status).toBe(404);
     const csrfB = (await bob.get('/api/auth/csrf')).body.csrfToken as string;
     expect((await bob.post('/api/favicon/refresh').set('X-CSRF-Token', csrfB)).status).toBe(403);
+    expect(
+      (
+        await bob
+          .post('/api/user-icons/upload')
+          .set('X-CSRF-Token', csrfB)
+          .send({ dataBase64: `data:image/png;base64,${pngBytes.toString('base64')}` })
+      ).status,
+    ).toBe(403);
+    expect((await bob.get('/api/user-icons/proxy?url=https://example.com/icon.png')).status).toBe(
+      403,
+    );
 
     // Invalid UUID rejected
     expect((await alice.get('/api/user-icons/not-a-uuid')).status).toBe(400);

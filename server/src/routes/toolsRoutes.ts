@@ -3,6 +3,8 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Router, type Response } from 'express';
+import rateLimit from 'express-rate-limit';
+import { Jimp } from 'jimp';
 import { z } from 'zod';
 import {
   UUID_REGEX,
@@ -27,7 +29,36 @@ import { FaviconCacheService, buildMonogramSvg } from '../services/faviconCache.
 
 const DOMAIN_REGEX = /^[a-zA-Z0-9.-]{1,253}$/;
 const MAX_UPLOAD_ICON_BYTES = 512 * 1024;
-const MAX_USER_UPLOADED_ICONS = 200; // 512 KB
+const MAX_PASSTHROUGH_ICON_BYTES = 64 * 1024;
+const MAX_USER_UPLOADED_ICONS = 50;
+
+/**
+ * Decodes uploaded raster icons via pure-JS Jimp and re-encodes them as a clean
+ * max 64x64 PNG — stripping EXIF metadata, polyglot payloads, and malformed chunks.
+ */
+async function sanitizeUploadedIcon(
+  buffer: Buffer,
+  detectedMime: string,
+): Promise<{ buffer: Buffer; mime: string } | null> {
+  try {
+    const image = await Jimp.fromBuffer(buffer);
+    if (image.width > 64 || image.height > 64) {
+      image.scaleToFit({ w: 64, h: 64 });
+    }
+    const cleanPng = await image.getBuffer('image/png');
+    return { buffer: cleanPng, mime: 'image/png' };
+  } catch {
+    // Jimp decodes PNG, JPEG, GIF, BMP, TIFF natively; for valid ICO/WebP magic-byte
+    // buffers that Jimp cannot decode, allow strictly under 64 KB.
+    if (
+      (detectedMime === 'image/x-icon' || detectedMime === 'image/webp') &&
+      buffer.length <= MAX_PASSTHROUGH_ICON_BYTES
+    ) {
+      return { buffer, mime: detectedMime };
+    }
+    return null;
+  }
+}
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DOCS_DIR = path.resolve(__dirname, '..', '..', '..', 'docs');
@@ -330,10 +361,31 @@ export function createToolsRouter(
   storage: UserStorageService,
   authService: AuthService,
   config: AppConfig,
-  faviconCache = new FaviconCacheService(storage),
+  faviconCache = new FaviconCacheService(storage, {
+    maxDiskBytes: config.maxFaviconCacheMb * 1024 * 1024,
+    maxDiskHosts: config.maxFaviconCacheHosts,
+  }),
 ): Router {
   const router = Router();
   const requireAuth = createRequireAuth(authService, config);
+
+  const checkLinksLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: config.nodeEnv === 'test' ? 1000 : 2,
+    keyGenerator: (req) => (req as AuthenticatedRequest).user?.id ?? 'anon',
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: 'Broken link checker rate limit reached (max 2 runs per 15 minutes)' },
+  });
+
+  const outboundProxyLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    max: config.nodeEnv === 'test' ? 1000 : 30,
+    keyGenerator: (req) => (req as AuthenticatedRequest).user?.id ?? 'anon',
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: 'Too many external metadata/icon requests, please slow down' },
+  });
 
   // GET /api/favicon?domain=example.com — global host-keyed cache shared across all users
   router.get('/favicon', async (req: AuthenticatedRequest, res: Response) => {
@@ -421,9 +473,13 @@ export function createToolsRouter(
     res.json(result);
   });
 
-  // POST /api/user-icons/upload — per-user custom icon upload (never modifies global cache)
-  // TODO(security): Integrate optional antivirus/malware scanning sandbox for uploaded files in production.
+  // POST /api/user-icons/upload — per-user custom icon upload (re-encoded to clean 64x64 PNG)
   router.post('/user-icons/upload', async (req: AuthenticatedRequest, res: Response) => {
+    if (!config.allowIconUploads && req.user?.role !== 'admin') {
+      res.status(403).json({ error: 'Custom icon uploads are disabled on this server' });
+      return;
+    }
+
     const parsed = uploadIconSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: 'Invalid icon upload payload' });
@@ -431,17 +487,23 @@ export function createToolsRouter(
     }
 
     const stripped = parsed.data.dataBase64.replace(/^data:[^;]+;base64,/i, '');
-    const buffer = Buffer.from(stripped, 'base64');
-    if (buffer.length === 0 || buffer.length > MAX_UPLOAD_ICON_BYTES) {
+    const rawBuffer = Buffer.from(stripped, 'base64');
+    if (rawBuffer.length === 0 || rawBuffer.length > MAX_UPLOAD_ICON_BYTES) {
       res.status(400).json({ error: 'Icon file must be between 1 byte and 512 KB' });
       return;
     }
 
-    const mime = detectImageContentType(buffer);
-    if (!mime) {
+    const detectedMime = detectImageContentType(rawBuffer);
+    if (!detectedMime) {
       res
         .status(400)
         .json({ error: 'Unsupported icon format (allowed: PNG, ICO, GIF, JPEG, WebP)' });
+      return;
+    }
+
+    const sanitized = await sanitizeUploadedIcon(rawBuffer, detectedMime);
+    if (!sanitized) {
+      res.status(400).json({ error: 'Invalid or corrupted image file' });
       return;
     }
 
@@ -452,7 +514,7 @@ export function createToolsRouter(
       if (existingCount >= MAX_USER_UPLOADED_ICONS) {
         return false;
       }
-      await storage.writeUserIcon(userId, iconId, buffer, mime);
+      await storage.writeUserIcon(userId, iconId, sanitized.buffer, sanitized.mime);
       return true;
     });
     if (!saved) {
@@ -461,39 +523,48 @@ export function createToolsRouter(
         .json({ error: `Uploaded icon limit reached (${MAX_USER_UPLOADED_ICONS} max per user)` });
       return;
     }
-    res.status(201).json({ iconId, mime });
+    res.status(201).json({ iconId, mime: sanitized.mime });
   });
 
   // GET /api/user-icons/proxy?url=... — per-user alternative icon URL (bypasses global host cache)
-  router.get('/user-icons/proxy', async (req: AuthenticatedRequest, res: Response) => {
-    const rawUrl = String(req.query.url ?? '').trim();
-    if (!isSafeHttpUrl(rawUrl)) {
-      res.status(400).json({ error: 'Invalid http(s) icon URL' });
-      return;
-    }
+  router.get(
+    '/user-icons/proxy',
+    outboundProxyLimiter,
+    async (req: AuthenticatedRequest, res: Response) => {
+      if (!config.allowIconUrlProxy && req.user?.role !== 'admin') {
+        res.status(403).json({ error: 'Custom icon URL proxy is disabled on this server' });
+        return;
+      }
 
-    try {
-      const { buffer } = await safeFetchBytes(rawUrl, {
-        maxBytes: MAX_UPLOAD_ICON_BYTES,
-        timeoutMs: 3000,
-      });
-      const mime = detectImageContentType(buffer);
-      if (!mime) {
-        res.status(400).json({ error: 'URL did not return a supported image format' });
+      const rawUrl = String(req.query.url ?? '').trim();
+      if (!isSafeHttpUrl(rawUrl)) {
+        res.status(400).json({ error: 'Invalid http(s) icon URL' });
         return;
       }
-      res.setHeader('Content-Type', mime);
-      res.setHeader('X-Content-Type-Options', 'nosniff');
-      res.setHeader('Cache-Control', 'private, max-age=86400');
-      res.send(buffer);
-    } catch (err) {
-      if (err instanceof SsrfError) {
-        res.status(400).json({ error: err.message });
-        return;
+
+      try {
+        const { buffer } = await safeFetchBytes(rawUrl, {
+          maxBytes: MAX_UPLOAD_ICON_BYTES,
+          timeoutMs: 3000,
+        });
+        const mime = detectImageContentType(buffer);
+        if (!mime) {
+          res.status(400).json({ error: 'URL did not return a supported image format' });
+          return;
+        }
+        res.setHeader('Content-Type', mime);
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        res.setHeader('Cache-Control', 'private, max-age=86400');
+        res.send(buffer);
+      } catch (err) {
+        if (err instanceof SsrfError) {
+          res.status(400).json({ error: err.message });
+          return;
+        }
+        res.status(404).end();
       }
-      res.status(404).end();
-    }
-  });
+    },
+  );
 
   // GET /api/user-icons/:iconId — serves a user's own uploaded icon only
   router.get('/user-icons/:iconId', async (req: AuthenticatedRequest, res: Response) => {
@@ -514,60 +585,68 @@ export function createToolsRouter(
   });
 
   // POST /api/tools/check-links — SSRF-safe broken link scanner (skips private/LAN/VPN hosts)
-  router.post('/tools/check-links', async (req: AuthenticatedRequest, res: Response) => {
-    const parsed = checkLinksSchema.safeParse(req.body);
-    if (!parsed.success) {
-      res.status(400).json({ error: 'Provide between 1 and 150 URLs to check' });
-      return;
-    }
-
-    const uniqueUrls = Array.from(new Set(parsed.data.urls));
-    const brokenUrls: string[] = [];
-    let checkedCount = 0;
-    let skippedCount = 0;
-
-    const CONCURRENCY = 6;
-    for (let i = 0; i < uniqueUrls.length; i += CONCURRENCY) {
-      const batch = uniqueUrls.slice(i, i + CONCURRENCY);
-      const results = await Promise.all(
-        batch.map(async (u) => ({ url: u, status: await checkSinglePublicUrl(u) })),
-      );
-      for (const r of results) {
-        if (r.status === 'skipped') {
-          skippedCount += 1;
-        } else {
-          checkedCount += 1;
-          if (r.status === 'broken') brokenUrls.push(r.url);
-        }
-      }
-    }
-
-    res.json({ brokenUrls, checkedCount, skippedCount });
-  });
-
-  // GET /api/metadata?url=https://example.com
-  router.get('/metadata', async (req: AuthenticatedRequest, res: Response) => {
-    const rawUrl = String(req.query.url ?? '').trim();
-    if (!isSafeHttpUrl(rawUrl)) {
-      res.status(400).json({ error: 'Invalid http(s) URL' });
-      return;
-    }
-
-    try {
-      const { buffer } = await safeFetchBytes(rawUrl, {
-        maxBytes: 128 * 1024,
-        timeoutMs: 3000,
-      });
-      const title = extractHtmlTitle(buffer.toString('utf-8'));
-      res.json({ title });
-    } catch (err) {
-      if (err instanceof SsrfError) {
-        res.status(400).json({ error: err.message });
+  router.post(
+    '/tools/check-links',
+    checkLinksLimiter,
+    async (req: AuthenticatedRequest, res: Response) => {
+      const parsed = checkLinksSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: 'Provide between 1 and 150 URLs to check' });
         return;
       }
-      res.json({ title: null });
-    }
-  });
+
+      const uniqueUrls = Array.from(new Set(parsed.data.urls));
+      const brokenUrls: string[] = [];
+      let checkedCount = 0;
+      let skippedCount = 0;
+
+      const CONCURRENCY = 6;
+      for (let i = 0; i < uniqueUrls.length; i += CONCURRENCY) {
+        const batch = uniqueUrls.slice(i, i + CONCURRENCY);
+        const results = await Promise.all(
+          batch.map(async (u) => ({ url: u, status: await checkSinglePublicUrl(u) })),
+        );
+        for (const r of results) {
+          if (r.status === 'skipped') {
+            skippedCount += 1;
+          } else {
+            checkedCount += 1;
+            if (r.status === 'broken') brokenUrls.push(r.url);
+          }
+        }
+      }
+
+      res.json({ brokenUrls, checkedCount, skippedCount });
+    },
+  );
+
+  // GET /api/metadata?url=https://example.com
+  router.get(
+    '/metadata',
+    outboundProxyLimiter,
+    async (req: AuthenticatedRequest, res: Response) => {
+      const rawUrl = String(req.query.url ?? '').trim();
+      if (!isSafeHttpUrl(rawUrl)) {
+        res.status(400).json({ error: 'Invalid http(s) URL' });
+        return;
+      }
+
+      try {
+        const { buffer } = await safeFetchBytes(rawUrl, {
+          maxBytes: 128 * 1024,
+          timeoutMs: 3000,
+        });
+        const title = extractHtmlTitle(buffer.toString('utf-8'));
+        res.json({ title });
+      } catch (err) {
+        if (err instanceof SsrfError) {
+          res.status(400).json({ error: err.message });
+          return;
+        }
+        res.json({ title: null });
+      }
+    },
+  );
 
   // GET /api/export?format=json|html
   router.get('/export', async (req: AuthenticatedRequest, res: Response) => {
@@ -649,10 +728,18 @@ export function createToolsRouter(
     }
 
     const summary = await storage.withLock(`user:${userId}`, async () => {
-      const current = await storage.readUserConfig(userId);
+      const [current, existingLists] = await Promise.all([
+        storage.readUserConfig(userId),
+        storage.readAllLists(userId),
+      ]);
       if (!current) return null;
 
       const nextBoards: Board[] = [...current.boards];
+      let existingListCount = Object.keys(existingLists).length;
+      let existingBookmarkCount = Object.values(existingLists).reduce(
+        (sum, l) => sum + l.items.length,
+        0,
+      );
       let addedBoards = 0;
       let addedLists = 0;
       let addedBookmarks = 0;
@@ -663,10 +750,19 @@ export function createToolsRouter(
         (importedBoards.length === 1 && importedBoards[0].title !== 'Imported');
 
       for (const boardGroup of importedBoards) {
-        if (createAsNewBoards && nextBoards.length < 30) {
+        if (existingListCount >= config.maxListsPerUser) break;
+        if (existingBookmarkCount >= config.maxBookmarksPerUser) break;
+
+        if (createAsNewBoards && nextBoards.length < config.maxBoardsPerUser) {
           const columns: string[][] = Array.from({ length: current.columnCount }, () => []);
           let colCursor = 0;
-          for (const group of boardGroup.lists.slice(0, 100)) {
+          for (const group of boardGroup.lists.slice(0, config.maxListsPerUser)) {
+            if (existingListCount >= config.maxListsPerUser) break;
+            const remainingBookmarks = config.maxBookmarksPerUser - existingBookmarkCount;
+            if (remainingBookmarks <= 0) break;
+            const items = group.items.slice(0, Math.min(500, remainingBookmarks));
+            if (items.length === 0) continue;
+
             const list: BookmarkList = {
               id: crypto.randomUUID(),
               title: group.title,
@@ -675,13 +771,15 @@ export function createToolsRouter(
                 : IMPORT_COLORS[addedLists % IMPORT_COLORS.length],
               icon: { type: 'auto', value: '' },
               collapsed: false,
-              items: group.items.slice(0, 500),
+              items,
             };
             await storage.writeList(userId, list);
             columns[colCursor % columns.length].push(list.id);
             colCursor += 1;
+            existingListCount += 1;
+            existingBookmarkCount += items.length;
             addedLists += 1;
-            addedBookmarks += list.items.length;
+            addedBookmarks += items.length;
           }
           const newBoard: Board = {
             id: crypto.randomUUID(),
@@ -699,7 +797,13 @@ export function createToolsRouter(
           );
           const board = nextBoards[activeIdx];
           const nextColumns = board.columns.map((c) => [...c]);
-          for (const group of boardGroup.lists.slice(0, 100)) {
+          for (const group of boardGroup.lists.slice(0, config.maxListsPerUser)) {
+            if (existingListCount >= config.maxListsPerUser) break;
+            const remainingBookmarks = config.maxBookmarksPerUser - existingBookmarkCount;
+            if (remainingBookmarks <= 0) break;
+            const items = group.items.slice(0, Math.min(500, remainingBookmarks));
+            if (items.length === 0) continue;
+
             const list: BookmarkList = {
               id: crypto.randomUUID(),
               title: group.title,
@@ -708,12 +812,14 @@ export function createToolsRouter(
                 : IMPORT_COLORS[addedLists % IMPORT_COLORS.length],
               icon: { type: 'auto', value: '' },
               collapsed: false,
-              items: group.items.slice(0, 500),
+              items,
             };
             await storage.writeList(userId, list);
             nextColumns[addedLists % nextColumns.length].push(list.id);
+            existingListCount += 1;
+            existingBookmarkCount += items.length;
             addedLists += 1;
-            addedBookmarks += list.items.length;
+            addedBookmarks += items.length;
           }
           nextBoards[activeIdx] = { ...board, columns: nextColumns };
         }

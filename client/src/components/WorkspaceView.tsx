@@ -98,6 +98,7 @@ function DroppableColumn({
 
 interface WorkspaceViewProps {
   user: UserPublic;
+  features?: { allowIconUploads: boolean; allowIconUrlProxy: boolean };
   backendVersion: string;
   onThemeChange: (theme: UserConfig['theme']) => void;
   onLogout: () => void;
@@ -137,10 +138,13 @@ const COLUMN_GRID_CLASS: Record<number, string> = {
 
 export function WorkspaceView({
   user,
+  features,
   backendVersion,
   onThemeChange,
   onLogout,
 }: WorkspaceViewProps) {
+  const allowIconUploads = features?.allowIconUploads ?? user.role === 'admin';
+  const allowIconUrlProxy = features?.allowIconUrlProxy ?? user.role === 'admin';
   const [workspace, setWorkspace] = useState<WorkspacePayload | null>(null);
   const [etag, setEtag] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -1132,6 +1136,8 @@ export function WorkspaceView({
           initialTitle={modal.kind === 'edit-list' ? modal.list.title : ''}
           initialColor={modal.kind === 'edit-list' ? modal.list.color : '#3b82f6'}
           initialIcon={modal.kind === 'edit-list' ? modal.list.icon : { type: 'auto', value: '' }}
+          allowUpload={allowIconUploads}
+          allowIconUrl={allowIconUrlProxy}
           onSave={(data) => void handleSaveList(data)}
           onClose={() => setModal({ kind: 'none' })}
         />
@@ -1145,6 +1151,8 @@ export function WorkspaceView({
           initialIcon={modal.kind === 'edit-item' ? modal.item.icon : { type: 'auto', value: '' }}
           initialNotes={modal.kind === 'edit-item' ? (modal.item.notes ?? '') : ''}
           initialTags={modal.kind === 'edit-item' ? (modal.item.tags ?? []) : []}
+          allowUpload={allowIconUploads}
+          allowIconUrl={allowIconUrlProxy}
           onFetchTitle={(url) => toolsApi.fetchTitle(url).catch(() => null)}
           onSave={(data) => void handleSaveItem(data)}
           onClose={() => setModal({ kind: 'none' })}
@@ -1159,6 +1167,8 @@ export function WorkspaceView({
           initialIcon={
             modal.kind === 'edit-quicklink' ? modal.quickLink.icon : { type: 'auto', value: '' }
           }
+          allowUpload={allowIconUploads}
+          allowIconUrl={allowIconUrlProxy}
           onSave={(data) => void handleSaveQuickLink(data)}
           onClose={() => setModal({ kind: 'none' })}
         />

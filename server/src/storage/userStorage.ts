@@ -49,12 +49,72 @@ export class PathSecurityError extends Error {
   }
 }
 
+export class QuotaExceededError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'QuotaExceededError';
+  }
+}
+
+export interface StorageQuotaOptions {
+  maxUserStorageBytes?: number;
+  maxDataVolumeBytes?: number;
+}
+
 export class UserStorageService {
   private readonly dataRoot: string;
   private readonly locks = new Map<string, Promise<unknown>>();
+  private readonly maxUserStorageBytes: number;
+  private readonly maxDataVolumeBytes: number;
 
-  constructor(dataRoot: string) {
+  constructor(dataRoot: string, quotas: StorageQuotaOptions = {}) {
     this.dataRoot = path.resolve(dataRoot);
+    this.maxUserStorageBytes = quotas.maxUserStorageBytes ?? 10 * 1024 * 1024;
+    this.maxDataVolumeBytes = quotas.maxDataVolumeBytes ?? 5 * 1024 * 1024 * 1024;
+  }
+
+  async getDirectorySizeBytes(dirPath: string): Promise<number> {
+    let total = 0;
+    try {
+      const entries = await fs.readdir(dirPath, { withFileTypes: true });
+      for (const entry of entries) {
+        const full = path.join(dirPath, entry.name);
+        if (entry.isDirectory()) {
+          total += await this.getDirectorySizeBytes(full);
+        } else if (entry.isFile()) {
+          const stat = await fs.stat(full).catch(() => null);
+          if (stat) total += stat.size;
+        }
+      }
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
+        return 0;
+      }
+      throw err;
+    }
+    return total;
+  }
+
+  async getUserStorageBytes(userId: string): Promise<number> {
+    return this.getDirectorySizeBytes(this.userDir(userId));
+  }
+
+  async getTotalDataStorageBytes(): Promise<number> {
+    return this.getDirectorySizeBytes(this.dataRoot);
+  }
+
+  async assertUserWriteQuota(userId: string, additionalBytes: number): Promise<void> {
+    const [userBytes, totalBytes] = await Promise.all([
+      this.getUserStorageBytes(userId),
+      this.getTotalDataStorageBytes(),
+    ]);
+    if (userBytes + additionalBytes > this.maxUserStorageBytes) {
+      const limitMb = Math.round((this.maxUserStorageBytes / (1024 * 1024)) * 10) / 10;
+      throw new QuotaExceededError(`User storage quota exceeded (${limitMb} MB max)`);
+    }
+    if (totalBytes + additionalBytes > this.maxDataVolumeBytes) {
+      throw new QuotaExceededError('Server data volume capacity limit reached');
+    }
   }
 
   async init(): Promise<void> {
@@ -256,6 +316,7 @@ export class UserStorageService {
   }
 
   async writeUserIcon(userId: string, iconId: string, buffer: Buffer, mime: string): Promise<void> {
+    await this.assertUserWriteQuota(userId, buffer.length + 64);
     const { binPath, metaPath } = this.userIconPaths(userId, iconId);
     await fs.mkdir(path.dirname(binPath), { recursive: true });
     const tmpBin = `${binPath}.tmp.${crypto.randomBytes(6).toString('hex')}`;
@@ -307,6 +368,8 @@ export class UserStorageService {
 
   async writeUserConfig(userId: string, config: UserConfig): Promise<UserConfig> {
     const validated = userConfigSchema.parse(config);
+    const estBytes = Buffer.byteLength(JSON.stringify(validated), 'utf-8');
+    await this.assertUserWriteQuota(userId, estBytes);
     await this.writeJsonAtomic(this.userConfigPath(userId), validated);
     return validated;
   }
@@ -319,6 +382,8 @@ export class UserStorageService {
 
   async writeList(userId: string, list: BookmarkList): Promise<BookmarkList> {
     const validated = bookmarkListSchema.parse(list);
+    const estBytes = Buffer.byteLength(JSON.stringify(validated), 'utf-8');
+    await this.assertUserWriteQuota(userId, estBytes);
     await this.writeJsonAtomic(this.userListPath(userId, validated.id), validated);
     return validated;
   }

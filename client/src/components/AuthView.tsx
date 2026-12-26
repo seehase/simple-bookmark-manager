@@ -1,8 +1,9 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Bookmark, ExternalLink, KeyRound, Lock, Sparkles, User } from 'lucide-react';
-import type { AuthConfigResponse, UserPublic } from '@sbm/shared';
+import { Bookmark, ExternalLink, KeyRound, Lock, ShieldCheck, Sparkles, User } from 'lucide-react';
+import type { AuthConfigResponse, PowChallengeResponse, UserPublic } from '@sbm/shared';
 import { ApiError, authApi } from '../api/client';
 import { getPasswordStrengthLabel } from '../utils/passwordStrength';
+import { solvePowChallenge } from '../utils/powSolver';
 
 interface AuthViewProps {
   onAuthenticated: (user: UserPublic) => void;
@@ -20,6 +21,9 @@ export function AuthView({ onAuthenticated, backendVersion, embedded = false }: 
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [inviteCode, setInviteCode] = useState(initialInvite);
+  const [honeypot, setHoneypot] = useState('');
+  const [powChallenge, setPowChallenge] = useState<PowChallengeResponse | null>(null);
+  const [verifyingPow, setVerifyingPow] = useState(false);
   const [authConfig, setAuthConfig] = useState<AuthConfigResponse | null>(null);
   const [bootstrapping, setBootstrapping] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -45,7 +49,24 @@ export function AuthView({ onAuthenticated, backendVersion, embedded = false }: 
   }, [initialInvite]);
 
   const isInviteMode = (authConfig?.registrationMode ?? 'invite') === 'invite';
+  const requirePow = Boolean(authConfig?.requirePow);
   const strength = mode === 'register' ? getPasswordStrengthLabel(password) : null;
+
+  useEffect(() => {
+    if (mode !== 'register' || !requirePow) return;
+    let active = true;
+    authApi
+      .pow()
+      .then((challenge) => {
+        if (active) setPowChallenge(challenge);
+      })
+      .catch(() => {
+        // Will retry on submit
+      });
+    return () => {
+      active = false;
+    };
+  }, [mode, requirePow]);
 
   async function handleGenerateBootstrapInvite(): Promise<void> {
     setError(null);
@@ -66,15 +87,36 @@ export function AuthView({ onAuthenticated, backendVersion, embedded = false }: 
     setError(null);
     setSubmitting(true);
     try {
-      const result =
-        mode === 'login'
-          ? await authApi.login(username, password)
-          : await authApi.register(username, password, isInviteMode ? inviteCode : undefined);
+      let result: { user: UserPublic };
+      if (mode === 'login') {
+        result = await authApi.login(username, password);
+      } else {
+        let powSolution;
+        if (requirePow) {
+          setVerifyingPow(true);
+          try {
+            const challenge = powChallenge ?? (await authApi.pow());
+            powSolution = await solvePowChallenge(challenge);
+          } finally {
+            setVerifyingPow(false);
+          }
+        }
+        result = await authApi.register(username, password, isInviteMode ? inviteCode : undefined, {
+          website: honeypot || undefined,
+          pow: powSolution,
+        });
+      }
       if (initialInvite && typeof window !== 'undefined') {
         window.history.replaceState({}, '', window.location.pathname);
       }
       onAuthenticated(result.user);
     } catch (err) {
+      if (mode === 'register' && requirePow) {
+        authApi
+          .pow()
+          .then(setPowChallenge)
+          .catch(() => {});
+      }
       if (err instanceof ApiError) {
         setError(err.message);
       } else {
@@ -160,6 +202,20 @@ export function AuthView({ onAuthenticated, backendVersion, embedded = false }: 
         )}
 
       <form onSubmit={handleSubmit} className="space-y-4">
+        {mode === 'register' && (
+          <div className="sr-only" aria-hidden="true">
+            <label htmlFor="auth-website">Website</label>
+            <input
+              id="auth-website"
+              name="website"
+              type="text"
+              tabIndex={-1}
+              autoComplete="off"
+              value={honeypot}
+              onChange={(e) => setHoneypot(e.target.value)}
+            />
+          </div>
+        )}
         {mode === 'register' && isInviteMode && (
           <div>
             <label
@@ -239,12 +295,25 @@ export function AuthView({ onAuthenticated, backendVersion, embedded = false }: 
           </div>
         )}
 
+        {mode === 'register' && requirePow && (
+          <p className="flex items-center gap-1.5 text-[11px] text-slate-400 dark:text-slate-500">
+            <ShieldCheck className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+            Protected by privacy-friendly local proof-of-work (no third-party tracking).
+          </p>
+        )}
+
         <button
           type="submit"
           disabled={submitting}
           className="w-full py-2.5 px-4 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-sm font-semibold transition-colors cursor-pointer"
         >
-          {submitting ? 'Please wait...' : mode === 'login' ? 'Sign In' : 'Create Account'}
+          {verifyingPow
+            ? 'Verifying...'
+            : submitting
+              ? 'Please wait...'
+              : mode === 'login'
+                ? 'Sign In'
+                : 'Create Account'}
         </button>
       </form>
 

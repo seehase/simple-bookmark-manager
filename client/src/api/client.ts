@@ -6,6 +6,8 @@ import type {
   HealthResponse,
   IconConfig,
   InviteSummary,
+  PowChallengeResponse,
+  PowSolution,
   TrashEntry,
   UserConfig,
   UserPublic,
@@ -100,6 +102,9 @@ export const authApi = {
   config(): Promise<AuthConfigResponse> {
     return apiFetch<AuthConfigResponse>('/api/auth/config');
   },
+  pow(): Promise<PowChallengeResponse> {
+    return apiFetch<PowChallengeResponse>('/api/auth/pow');
+  },
   createBootstrapInvite(): Promise<{ inviteCode: string; invite: InviteSummary }> {
     return apiFetch<{ inviteCode: string; invite: InviteSummary }>('/api/auth/bootstrap-invite', {
       method: 'POST',
@@ -118,8 +123,14 @@ export const authApi = {
       method: 'DELETE',
     });
   },
-  me(): Promise<{ user: UserPublic }> {
-    return apiFetch<{ user: UserPublic }>('/api/auth/me');
+  me(): Promise<{
+    user: UserPublic;
+    features?: { allowIconUploads: boolean; allowIconUrlProxy: boolean };
+  }> {
+    return apiFetch<{
+      user: UserPublic;
+      features?: { allowIconUploads: boolean; allowIconUrlProxy: boolean };
+    }>('/api/auth/me');
   },
   async login(username: string, password: string): Promise<{ user: UserPublic }> {
     const result = await apiFetch<{ user: UserPublic }>('/api/auth/login', {
@@ -133,10 +144,17 @@ export const authApi = {
     username: string,
     password: string,
     inviteCode?: string,
+    extras?: { website?: string; pow?: PowSolution },
   ): Promise<{ user: UserPublic }> {
     const result = await apiFetch<{ user: UserPublic }>('/api/auth/register', {
       method: 'POST',
-      body: JSON.stringify({ username, password, inviteCode }),
+      body: JSON.stringify({
+        username,
+        password,
+        inviteCode,
+        website: extras?.website,
+        pow: extras?.pow,
+      }),
     });
     clearCsrfToken();
     return result;

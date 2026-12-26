@@ -4,16 +4,44 @@ services:
     container_name: simple-bookmark-manager
     user: '${PUID:-1000}:${PGID:-1000}'
     restart: unless-stopped
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 512m
+    cpus: '1.0'
+    tmpfs:
+      - /tmp:size=64m,noexec,nosuid
     ports:
       - '8333:3333'
     environment:
       - NODE_ENV=production
       - PORT=3333
       - DATA_DIR=/data
+      - TRUST_PROXY=1
       - REGISTRATION_MODE=invite
       - INVITE_EXPIRY_DAYS=7
+      - REQUIRE_POW_ON_REGISTER=true
+      - POW_DIFFICULTY=4
+      - MAX_USERS=500
+      - MAX_BOARDS_PER_USER=5
+      - MAX_LISTS_PER_USER=50
+      - MAX_BOOKMARKS_PER_USER=1000
+      - MAX_USER_STORAGE_MB=10
+      - MAX_FAVICON_CACHE_MB=100
+      - MAX_FAVICON_CACHE_HOSTS=5000
+      - MAX_DATA_VOLUME_GB=5
+      - ALLOW_ICON_UPLOADS=false
+      - ALLOW_ICON_URL_PROXY=false
       - COOKIE_SECURE=false
       # - SESSION_SECRET=replace-with-64-hex-chars
       # - CORS_ORIGIN=https://bookmarks.example.com
     volumes:
       - ./data:/data
+    networks:
+      - sbm_isolated
+
+networks:
+  sbm_isolated:
+    driver: bridge

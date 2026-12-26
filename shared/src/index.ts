@@ -220,6 +220,22 @@ export interface AuthConfigResponse {
   needsBootstrap: boolean;
   bootstrapInviteIssued: boolean;
   inviteExpiryDays: number;
+  requirePow?: boolean;
+  allowIconUploads?: boolean;
+  allowIconUrlProxy?: boolean;
+}
+
+export interface PowChallengeResponse {
+  challenge: string;
+  salt: string;
+  difficulty: number;
+  expiresAt: number;
+  issuedAt: number;
+  signature: string;
+}
+
+export interface PowSolution extends PowChallengeResponse {
+  nonce: number;
 }
 
 export interface InviteSummary {

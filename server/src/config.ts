@@ -44,6 +44,7 @@ export interface AppConfig {
   host: string;
   port: number;
   dataDir: string;
+  trustProxy: boolean | number;
   registrationMode: RegistrationMode;
   inviteExpiryDays: number;
   cookieSecure: boolean;
@@ -51,6 +52,45 @@ export interface AppConfig {
   sessionSecret: string;
   version: string;
   clientDistDir: string;
+  maxUsers: number;
+  maxBoardsPerUser: number;
+  maxListsPerUser: number;
+  maxBookmarksPerUser: number;
+  maxUserStorageMb: number;
+  maxFaviconCacheMb: number;
+  maxFaviconCacheHosts: number;
+  maxDataVolumeGb: number;
+  allowIconUploads: boolean;
+  allowIconUrlProxy: boolean;
+  requirePowOnRegister: boolean;
+  powDifficulty: number;
+}
+
+function parseIntEnv(raw: string | undefined, fallback: number, min: number, max: number): number {
+  if (raw === undefined || raw.trim() === '') return fallback;
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(min, Math.min(max, Math.floor(n)));
+}
+
+function parseBoolEnv(raw: string | undefined, fallback: boolean): boolean {
+  if (raw === undefined || raw.trim() === '') return fallback;
+  const v = raw.trim().toLowerCase();
+  if (v === 'true' || v === '1' || v === 'yes') return true;
+  if (v === 'false' || v === '0' || v === 'no') return false;
+  return fallback;
+}
+
+function parseTrustProxy(raw: string | undefined, nodeEnv: string): boolean | number {
+  if (raw === undefined || raw.trim() === '') {
+    return nodeEnv === 'production' ? 1 : false;
+  }
+  const v = raw.trim().toLowerCase();
+  if (v === 'true') return 1;
+  if (v === 'false' || v === '0') return false;
+  const num = Number(v);
+  if (Number.isInteger(num) && num >= 1 && num <= 10) return num;
+  return nodeEnv === 'production' ? 1 : false;
 }
 
 export function resolvePackageVersion(): string {
@@ -124,11 +164,39 @@ export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
   const version = overrides.version ?? resolvePackageVersion();
   const clientDistDir = overrides.clientDistDir ?? path.join(repoRoot, 'client', 'dist');
 
+  const trustProxy = overrides.trustProxy ?? parseTrustProxy(process.env.TRUST_PROXY, nodeEnv);
+  const maxUsers = overrides.maxUsers ?? parseIntEnv(process.env.MAX_USERS, 500, 0, 100_000);
+  const maxBoardsPerUser =
+    overrides.maxBoardsPerUser ?? parseIntEnv(process.env.MAX_BOARDS_PER_USER, 5, 1, 30);
+  const maxListsPerUser =
+    overrides.maxListsPerUser ?? parseIntEnv(process.env.MAX_LISTS_PER_USER, 50, 1, 500);
+  const maxBookmarksPerUser =
+    overrides.maxBookmarksPerUser ??
+    parseIntEnv(process.env.MAX_BOOKMARKS_PER_USER, 1000, 10, 50_000);
+  const maxUserStorageMb =
+    overrides.maxUserStorageMb ?? parseIntEnv(process.env.MAX_USER_STORAGE_MB, 10, 1, 1024);
+  const maxFaviconCacheMb =
+    overrides.maxFaviconCacheMb ?? parseIntEnv(process.env.MAX_FAVICON_CACHE_MB, 100, 5, 2048);
+  const maxFaviconCacheHosts =
+    overrides.maxFaviconCacheHosts ??
+    parseIntEnv(process.env.MAX_FAVICON_CACHE_HOSTS, 5000, 50, 100_000);
+  const maxDataVolumeGb =
+    overrides.maxDataVolumeGb ?? parseIntEnv(process.env.MAX_DATA_VOLUME_GB, 5, 1, 500);
+  const allowIconUploads =
+    overrides.allowIconUploads ?? parseBoolEnv(process.env.ALLOW_ICON_UPLOADS, false);
+  const allowIconUrlProxy =
+    overrides.allowIconUrlProxy ?? parseBoolEnv(process.env.ALLOW_ICON_URL_PROXY, false);
+  const requirePowOnRegister =
+    overrides.requirePowOnRegister ??
+    parseBoolEnv(process.env.REQUIRE_POW_ON_REGISTER, nodeEnv !== 'test');
+  const powDifficulty = overrides.powDifficulty ?? parseIntEnv(process.env.POW_DIFFICULTY, 4, 1, 6);
+
   return {
     nodeEnv,
     host,
     port,
     dataDir,
+    trustProxy,
     registrationMode,
     inviteExpiryDays,
     cookieSecure,
@@ -136,5 +204,17 @@ export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     sessionSecret,
     version,
     clientDistDir,
+    maxUsers,
+    maxBoardsPerUser,
+    maxListsPerUser,
+    maxBookmarksPerUser,
+    maxUserStorageMb,
+    maxFaviconCacheMb,
+    maxFaviconCacheHosts,
+    maxDataVolumeGb,
+    allowIconUploads,
+    allowIconUrlProxy,
+    requirePowOnRegister,
+    powDifficulty,
   };
 }
