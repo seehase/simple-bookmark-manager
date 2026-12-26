@@ -4,6 +4,8 @@
 >
 > Uses only strictly necessary first-party session & CSRF cookies when signed in — zero analytics, zero third-party cookies.
 
+**DEMO** at https://simple-bookmark-manager.de/
+
 A fast, self-hosted visual bookmark manager and start page built with **Node.js, Express, React, TypeScript, Tailwind CSS, and `@dnd-kit`**. Organize links into multi-board, column-stacked lists with drag-and-drop, quick links, instant search, favicons/emojis/icons, and simple per-user JSON persistence on a mounted Docker volume.
 
 ![SBM Screenshot](docs/img/example.png)
