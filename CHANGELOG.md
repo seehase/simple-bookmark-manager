@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.2.0](https://github.com/seehase/simple-bookmark-manager/compare/simple-bookmark-manager-v1.1.0...simple-bookmark-manager-v1.2.0) (2026-12-26)
+
+
+### Features
+
+* support optional /data/legal Markdown pages (Impressum and Priv… ([3988368](https://github.com/seehase/simple-bookmark-manager/commit/3988368ad8cd24af49f3856841200668a0dc470e))
+* support optional /data/legal Markdown pages (Impressum and Privacy) ([6585452](https://github.com/seehase/simple-bookmark-manager/commit/6585452014bd211a6f3a69c4a633a10d0bf11635))
+
 ## [1.1.0](https://github.com/seehase/simple-bookmark-manager/compare/simple-bookmark-manager-v1.0.1...simple-bookmark-manager-v1.1.0) (2026-12-26)
 
 
