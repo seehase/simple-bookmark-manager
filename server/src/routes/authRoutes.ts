@@ -24,6 +24,14 @@ const loginBodySchema = z.object({
   password: z.string().min(1).max(128),
 });
 
+const blockUserBodySchema = z.object({
+  blocked: z.boolean(),
+});
+
+const pruneUsersBodySchema = z.object({
+  inactiveDays: z.number().int().min(1).max(3650),
+});
+
 export function createAuthRouter(authService: AuthService, config: AppConfig): Router {
   const router = Router();
   const requireAuth = createRequireAuth(authService, config);
@@ -152,6 +160,102 @@ export function createAuthRouter(authService: AuthService, config: AppConfig): R
         return;
       }
       res.json({ ok: true });
+    },
+  );
+
+  // Admin-only user management endpoints
+  router.get('/admin/users', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+    if (req.user?.role !== 'admin') {
+      res.status(403).json({ error: 'Admin privileges required' });
+      return;
+    }
+    const users = await authService.listUsers();
+    res.json({ users });
+  });
+
+  router.patch(
+    '/admin/users/:userId',
+    requireAuth,
+    async (req: AuthenticatedRequest, res: Response) => {
+      if (req.user?.role !== 'admin') {
+        res.status(403).json({ error: 'Admin privileges required' });
+        return;
+      }
+      const userId = String(req.params.userId ?? '');
+      if (!UUID_REGEX.test(userId)) {
+        res.status(400).json({ error: 'Invalid user ID' });
+        return;
+      }
+      const parsed = blockUserBodySchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: 'Invalid request body' });
+        return;
+      }
+      try {
+        const user = await authService.setUserBlocked(req.user.id, userId, parsed.data.blocked);
+        logger.info('Admin updated user block status', {
+          adminId: req.user.id,
+          targetUserId: userId,
+          blocked: parsed.data.blocked,
+        });
+        res.json({ user });
+      } catch (err) {
+        if (err instanceof AuthError) {
+          res.status(err.statusCode).json({ error: err.message });
+          return;
+        }
+        throw err;
+      }
+    },
+  );
+
+  router.delete(
+    '/admin/users/:userId',
+    requireAuth,
+    async (req: AuthenticatedRequest, res: Response) => {
+      if (req.user?.role !== 'admin') {
+        res.status(403).json({ error: 'Admin privileges required' });
+        return;
+      }
+      const userId = String(req.params.userId ?? '');
+      if (!UUID_REGEX.test(userId)) {
+        res.status(400).json({ error: 'Invalid user ID' });
+        return;
+      }
+      try {
+        await authService.deleteUser(req.user.id, userId);
+        logger.info('Admin deleted user', { adminId: req.user.id, targetUserId: userId });
+        res.json({ ok: true });
+      } catch (err) {
+        if (err instanceof AuthError) {
+          res.status(err.statusCode).json({ error: err.message });
+          return;
+        }
+        throw err;
+      }
+    },
+  );
+
+  router.post(
+    '/admin/users/prune',
+    requireAuth,
+    async (req: AuthenticatedRequest, res: Response) => {
+      if (req.user?.role !== 'admin') {
+        res.status(403).json({ error: 'Admin privileges required' });
+        return;
+      }
+      const parsed = pruneUsersBodySchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: 'Inactive days must be between 1 and 3650' });
+        return;
+      }
+      const result = await authService.pruneDormantUsers(req.user.id, parsed.data.inactiveDays);
+      logger.info('Admin pruned dormant users', {
+        adminId: req.user.id,
+        inactiveDays: parsed.data.inactiveDays,
+        removedCount: result.removedCount,
+      });
+      res.json(result);
     },
   );
 

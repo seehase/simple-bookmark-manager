@@ -179,6 +179,8 @@ export const userPublicSchema = z.object({
   username: z.string().min(2).max(40),
   role: z.enum(['admin', 'user']),
   createdAt: z.string(),
+  blocked: z.boolean().optional(),
+  lastActiveAt: z.string().optional(),
 });
 
 export type UserPublic = z.infer<typeof userPublicSchema>;

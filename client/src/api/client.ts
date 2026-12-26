@@ -342,3 +342,31 @@ export const trashApi = {
     });
   },
 };
+
+export const adminApi = {
+  listUsers(): Promise<{ users: UserPublic[] }> {
+    return apiFetch<{ users: UserPublic[] }>('/api/auth/admin/users');
+  },
+  setUserBlocked(userId: string, blocked: boolean): Promise<{ user: UserPublic }> {
+    return apiFetch<{ user: UserPublic }>(`/api/auth/admin/users/${userId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ blocked }),
+    });
+  },
+  deleteUser(userId: string): Promise<{ ok: boolean }> {
+    return apiFetch<{ ok: boolean }>(`/api/auth/admin/users/${userId}`, {
+      method: 'DELETE',
+    });
+  },
+  pruneDormantUsers(
+    inactiveDays: number,
+  ): Promise<{ removedCount: number; removedUsernames: string[] }> {
+    return apiFetch<{ removedCount: number; removedUsernames: string[] }>(
+      '/api/auth/admin/users/prune',
+      {
+        method: 'POST',
+        body: JSON.stringify({ inactiveDays }),
+      },
+    );
+  },
+};

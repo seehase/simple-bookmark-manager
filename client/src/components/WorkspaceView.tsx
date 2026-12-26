@@ -53,6 +53,7 @@ import {
   type SettingsTab,
 } from './Modals';
 import { TrashDrawer } from './TrashDrawer';
+import { AdminUsersModal } from './AdminUsersModal';
 import { UndoToast } from './UndoToast';
 import { InvitesPanel } from './InvitesPanel';
 
@@ -114,6 +115,7 @@ type ModalState =
   | { kind: 'confirm-delete-board'; board: Board }
   | { kind: 'confirm-delete-list'; list: BookmarkList }
   | { kind: 'transfer-list'; list: BookmarkList }
+  | { kind: 'manage-users' }
   | { kind: 'settings'; initialTab: SettingsTab }
   | { kind: 'about' };
 
@@ -927,6 +929,7 @@ export function WorkspaceView({
           trashOpen={trashOpen}
           onFindBrokenLinks={() => void handleFindBrokenLinks()}
           checkingBrokenLinks={checkingBrokenLinks}
+          onManageUsers={() => setModal({ kind: 'manage-users' })}
           onRefreshIconCache={() => void handleRefreshIconCache()}
           onOpenAbout={() => setModal({ kind: 'about' })}
           onLogout={onLogout}
@@ -1346,6 +1349,10 @@ export function WorkspaceView({
 
       {modal.kind === 'about' && (
         <AboutModal backendVersion={backendVersion} onClose={() => setModal({ kind: 'none' })} />
+      )}
+
+      {modal.kind === 'manage-users' && (
+        <AdminUsersModal currentUserId={user.id} onClose={() => setModal({ kind: 'none' })} />
       )}
 
       {undoAction && (

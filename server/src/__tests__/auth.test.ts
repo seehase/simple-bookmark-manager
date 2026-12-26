@@ -233,4 +233,117 @@ describe('Authentication, Sessions & Invite Mode API', () => {
       .set('X-CSRF-Token', csrfUser2Next);
     expect(guestRevokeOther.status).toBe(404);
   });
+
+  it('supports admin user management: list with lastActiveAt, block/unblock, delete, and prune dormant users', async () => {
+    const config = loadConfig({
+      nodeEnv: 'test',
+      host: '127.0.0.1',
+      dataDir: tmpDir,
+      registrationMode: 'open',
+    });
+    const { app, storage } = await createApp(config);
+
+    // First user -> admin
+    const admin = request.agent(app);
+    const csrfA1 = (await admin.get('/api/auth/csrf')).body.csrfToken as string;
+    const regA = await admin
+      .post('/api/auth/register')
+      .set('X-CSRF-Token', csrfA1)
+      .send({ username: 'admin1', password: 'strong-password-123' });
+    expect(regA.body.user.role).toBe('admin');
+    const adminId = regA.body.user.id as string;
+    const csrfA = (await admin.get('/api/auth/csrf')).body.csrfToken as string;
+
+    // Second & third users -> regular users
+    const bob = request.agent(app);
+    const csrfB1 = (await bob.get('/api/auth/csrf')).body.csrfToken as string;
+    const regB = await bob
+      .post('/api/auth/register')
+      .set('X-CSRF-Token', csrfB1)
+      .send({ username: 'bob', password: 'strong-password-123' });
+    const bobId = regB.body.user.id as string;
+
+    const dormant = request.agent(app);
+    const csrfD1 = (await dormant.get('/api/auth/csrf')).body.csrfToken as string;
+    const regD = await dormant
+      .post('/api/auth/register')
+      .set('X-CSRF-Token', csrfD1)
+      .send({ username: 'dormant_user', password: 'strong-password-123' });
+    const dormantId = regD.body.user.id as string;
+
+    // Non-admin cannot access admin user management endpoints
+    expect((await bob.get('/api/auth/admin/users')).status).toBe(403);
+
+    // Admin lists all users with lastActiveAt
+    const listRes = await admin.get('/api/auth/admin/users');
+    expect(listRes.status).toBe(200);
+    expect(listRes.body.users).toHaveLength(3);
+    expect(listRes.body.users[0].lastActiveAt).toBeTruthy();
+
+    // Admin cannot block or delete self
+    expect(
+      (
+        await admin
+          .patch(`/api/auth/admin/users/${adminId}`)
+          .set('X-CSRF-Token', csrfA)
+          .send({ blocked: true })
+      ).status,
+    ).toBe(400);
+    expect(
+      (await admin.delete(`/api/auth/admin/users/${adminId}`).set('X-CSRF-Token', csrfA)).status,
+    ).toBe(400);
+
+    // Block Bob -> immediately invalidates Bob's session and prevents login
+    const blockRes = await admin
+      .patch(`/api/auth/admin/users/${bobId}`)
+      .set('X-CSRF-Token', csrfA)
+      .send({ blocked: true });
+    expect(blockRes.status).toBe(200);
+    expect(blockRes.body.user.blocked).toBe(true);
+    expect((await bob.get('/api/auth/me')).status).toBe(401);
+
+    const csrfB2 = (await bob.get('/api/auth/csrf')).body.csrfToken as string;
+    const blockedLogin = await bob
+      .post('/api/auth/login')
+      .set('X-CSRF-Token', csrfB2)
+      .send({ username: 'bob', password: 'strong-password-123' });
+    expect(blockedLogin.status).toBe(403);
+
+    // Unblock Bob -> login succeeds again
+    const unblockRes = await admin
+      .patch(`/api/auth/admin/users/${bobId}`)
+      .set('X-CSRF-Token', csrfA)
+      .send({ blocked: false });
+    expect(unblockRes.status).toBe(200);
+    const csrfB3 = (await bob.get('/api/auth/csrf')).body.csrfToken as string;
+    expect(
+      (
+        await bob
+          .post('/api/auth/login')
+          .set('X-CSRF-Token', csrfB3)
+          .send({ username: 'bob', password: 'strong-password-123' })
+      ).status,
+    ).toBe(200);
+
+    // Backdate dormant_user's lastActiveAt by 120 days and prune inactive >= 90 days
+    const storedUsers = await storage.readUsers();
+    const targetDormant = storedUsers.find((u) => u.id === dormantId)!;
+    targetDormant.lastActiveAt = new Date(Date.now() - 120 * 24 * 60 * 60 * 1000).toISOString();
+    await storage.writeUsers(storedUsers);
+
+    const pruneRes = await admin
+      .post('/api/auth/admin/users/prune')
+      .set('X-CSRF-Token', csrfA)
+      .send({ inactiveDays: 90 });
+    expect(pruneRes.status).toBe(200);
+    expect(pruneRes.body.removedCount).toBe(1);
+    expect(pruneRes.body.removedUsernames).toEqual(['dormant_user']);
+
+    // Delete Bob explicitly
+    const delRes = await admin.delete(`/api/auth/admin/users/${bobId}`).set('X-CSRF-Token', csrfA);
+    expect(delRes.status).toBe(200);
+    const finalList = await admin.get('/api/auth/admin/users');
+    expect(finalList.body.users).toHaveLength(1);
+    expect(finalList.body.users[0].username).toBe('admin1');
+  });
 });

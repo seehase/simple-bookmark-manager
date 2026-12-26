@@ -18,6 +18,7 @@ import {
   Sun,
   Trash2,
   User,
+  Users,
   X,
 } from 'lucide-react';
 import type { Board, QuickLink, UserConfig } from '@sbm/shared';
@@ -49,6 +50,7 @@ interface TopBarProps {
   trashOpen?: boolean;
   onFindBrokenLinks: () => void;
   checkingBrokenLinks?: boolean;
+  onManageUsers: () => void;
   onRefreshIconCache: () => void;
   onOpenAbout: () => void;
   onLogout: () => void;
@@ -297,6 +299,7 @@ export function TopBar({
   trashOpen = false,
   onFindBrokenLinks,
   checkingBrokenLinks = false,
+  onManageUsers,
   onRefreshIconCache,
   onOpenAbout,
   onLogout,
@@ -497,18 +500,32 @@ export function TopBar({
                   {checkingBrokenLinks ? 'Checking Links...' : 'Find Broken Links'}
                 </button>
                 {isAdmin && (
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setMenuOpen(false);
-                      onRefreshIconCache();
-                    }}
-                    className="w-full flex items-center gap-2 px-3 py-2 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-                  >
-                    <RefreshCw className="w-3.5 h-3.5 text-slate-400" />
-                    Refresh Icon Cache
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        onManageUsers();
+                      }}
+                      className="w-full flex items-center gap-2 px-3 py-2 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                    >
+                      <Users className="w-3.5 h-3.5 text-slate-400" />
+                      Manage Users
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        onRefreshIconCache();
+                      }}
+                      className="w-full flex items-center gap-2 px-3 py-2 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5 text-slate-400" />
+                      Refresh Icon Cache
+                    </button>
+                  </>
                 )}
                 <button
                   type="button"

@@ -18,6 +18,8 @@ export interface StoredUser {
   passwordHash: string;
   role: 'admin' | 'user';
   createdAt: string;
+  blocked?: boolean;
+  lastActiveAt?: string;
 }
 
 export interface StoredSession {
@@ -236,6 +238,12 @@ export class UserStorageService {
   async addTrashEntry(userId: string, entry: TrashEntry): Promise<TrashEntry[]> {
     const existing = await this.readTrash(userId);
     return this.writeTrash(userId, [entry, ...existing]);
+  }
+
+  async deleteUserData(userId: string): Promise<void> {
+    this.assertUuid(userId, 'userId');
+    const dir = this.resolveInsideRoot('users', userId);
+    await fs.rm(dir, { recursive: true, force: true });
   }
 
   private userIconPaths(userId: string, iconId: string): { binPath: string; metaPath: string } {
