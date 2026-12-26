@@ -4,6 +4,7 @@ import { SortableContext, horizontalListSortingStrategy, useSortable } from '@dn
 import { CSS } from '@dnd-kit/utilities';
 import {
   Bookmark,
+  BookOpen,
   ChevronDown,
   Info,
   Link2Off,
@@ -52,6 +53,7 @@ interface TopBarProps {
   checkingBrokenLinks?: boolean;
   onManageUsers: () => void;
   onRefreshIconCache: () => void;
+  onOpenHelp: () => void;
   onOpenAbout: () => void;
   onLogout: () => void;
   faviconVersion?: number;
@@ -301,6 +303,7 @@ export function TopBar({
   checkingBrokenLinks = false,
   onManageUsers,
   onRefreshIconCache,
+  onOpenHelp,
   onOpenAbout,
   onLogout,
   faviconVersion = 0,
@@ -527,6 +530,18 @@ export function TopBar({
                     </button>
                   </>
                 )}
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onOpenHelp();
+                  }}
+                  className="w-full flex items-center gap-2 px-3 py-2 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                >
+                  <BookOpen className="w-3.5 h-3.5 text-slate-400" />
+                  Help &amp; Docs
+                </button>
                 <button
                   type="button"
                   role="menuitem"

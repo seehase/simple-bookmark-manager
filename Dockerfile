@@ -37,6 +37,7 @@ RUN npm ci --omit=dev --workspace=shared --workspace=server
 COPY --from=builder /app/shared/dist ./shared/dist
 COPY --from=builder /app/server/dist ./server/dist
 COPY --from=builder /app/client/dist ./client/dist
+COPY docs ./docs
 
 RUN mkdir -p /data && chown -R node:node /app /data
 

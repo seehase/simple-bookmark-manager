@@ -370,3 +370,20 @@ export const adminApi = {
     );
   },
 };
+
+export interface DocPageSummary {
+  slug: string;
+  title: string;
+  description: string;
+}
+
+export const docsApi = {
+  list(): Promise<{ pages: DocPageSummary[] }> {
+    return apiFetch<{ pages: DocPageSummary[] }>('/api/docs');
+  },
+  get(slug: string): Promise<{ slug: string; title: string; content: string }> {
+    return apiFetch<{ slug: string; title: string; content: string }>(
+      `/api/docs/${encodeURIComponent(slug)}`,
+    );
+  },
+};

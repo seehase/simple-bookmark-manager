@@ -68,9 +68,11 @@ function ModalShell({
 function IconPickerFields({
   icon,
   onChange,
+  allowUpload = true,
 }: {
   icon: IconConfig;
   onChange: (next: IconConfig) => void;
+  allowUpload?: boolean;
 }) {
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
@@ -98,13 +100,19 @@ function IconPickerFields({
     }
   }
 
-  const options: { id: IconConfig['type']; label: string }[] = [
-    { id: 'auto', label: 'Auto' },
-    { id: 'emoji', label: 'Emoji' },
-    { id: 'lucide', label: 'Lucide' },
-    { id: 'url', label: 'Icon URL' },
-    { id: 'upload', label: 'Upload' },
-  ];
+  const options: { id: IconConfig['type']; label: string }[] = allowUpload
+    ? [
+        { id: 'auto', label: 'Auto' },
+        { id: 'emoji', label: 'Emoji' },
+        { id: 'lucide', label: 'Lucide' },
+        { id: 'url', label: 'Icon URL' },
+        { id: 'upload', label: 'Upload' },
+      ]
+    : [
+        { id: 'auto', label: 'Auto' },
+        { id: 'emoji', label: 'Emoji' },
+        { id: 'lucide', label: 'Lucide' },
+      ];
 
   return (
     <div className="space-y-2">
@@ -210,6 +218,7 @@ export function BookmarkModal({
   initialIcon = { type: 'auto', value: '' },
   initialNotes = '',
   initialTags = [],
+  allowUpload = true,
   onFetchTitle,
   onSave,
   onClose,
@@ -220,6 +229,7 @@ export function BookmarkModal({
   initialIcon?: IconConfig;
   initialNotes?: string;
   initialTags?: string[];
+  allowUpload?: boolean;
   onFetchTitle?: (url: string) => Promise<string | null>;
   onSave: (data: {
     title: string;
@@ -331,7 +341,7 @@ export function BookmarkModal({
           />
         </div>
 
-        <IconPickerFields icon={icon} onChange={setIcon} />
+        <IconPickerFields icon={icon} onChange={setIcon} allowUpload={allowUpload} />
 
         <div>
           <label
@@ -399,6 +409,7 @@ export function ListModal({
   initialTitle = '',
   initialColor = '#3b82f6',
   initialIcon = { type: 'auto', value: '' },
+  allowUpload = true,
   onSave,
   onClose,
 }: {
@@ -406,6 +417,7 @@ export function ListModal({
   initialTitle?: string;
   initialColor?: string;
   initialIcon?: IconConfig;
+  allowUpload?: boolean;
   onSave: (data: { title: string; color: string; icon: IconConfig }) => void;
   onClose: () => void;
 }) {
@@ -463,7 +475,7 @@ export function ListModal({
           </div>
         </div>
 
-        <IconPickerFields icon={icon} onChange={setIcon} />
+        <IconPickerFields icon={icon} onChange={setIcon} allowUpload={allowUpload} />
 
         <div className="flex justify-end gap-2 pt-2">
           <button

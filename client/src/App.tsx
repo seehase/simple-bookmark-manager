@@ -1,7 +1,7 @@
 import { Component, useCallback, useEffect, useState, type ReactNode } from 'react';
 import type { UserConfig, UserPublic } from '@sbm/shared';
 import { authApi } from './api/client';
-import { AuthView } from './components/AuthView';
+import { LandingPage } from './components/LandingPage';
 import { WorkspaceView } from './components/WorkspaceView';
 
 class AppErrorBoundary extends Component<{ children: ReactNode }, { errorMessage: string | null }> {
@@ -97,7 +97,7 @@ export function App() {
   }
 
   if (!user) {
-    return <AuthView onAuthenticated={setUser} backendVersion={backendVersion} />;
+    return <LandingPage onAuthenticated={setUser} backendVersion={backendVersion} />;
   }
 
   return (

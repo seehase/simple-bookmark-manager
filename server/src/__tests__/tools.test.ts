@@ -258,4 +258,29 @@ describe('Tools API (Favicon SSRF, Metadata, Import/Export)', () => {
     expect(parsed).toHaveLength(1);
     expect(parsed[0].items).toHaveLength(1);
   });
+
+  it('serves allow-listed Markdown docs publicly and rejects unknown or traversal slugs', async () => {
+    const config = loadConfig({
+      nodeEnv: 'test',
+      host: '127.0.0.1',
+      dataDir: tmpDir,
+      registrationMode: 'invite',
+    });
+    const { app } = await createApp(config);
+
+    const listRes = await request(app).get('/api/docs');
+    expect(listRes.status).toBe(200);
+    expect(Array.isArray(listRes.body.pages)).toBe(true);
+    expect(listRes.body.pages.some((p: { slug: string }) => p.slug === 'user-guide')).toBe(true);
+
+    const guideRes = await request(app).get('/api/docs/user-guide');
+    expect(guideRes.status).toBe(200);
+    expect(guideRes.body.slug).toBe('user-guide');
+    expect(typeof guideRes.body.content).toBe('string');
+    expect(guideRes.body.content.length).toBeGreaterThan(20);
+
+    // Path traversal / unknown slugs are strictly rejected
+    expect((await request(app).get('/api/docs/does-not-exist')).status).toBe(404);
+    expect((await request(app).get('/api/docs/..%2Fpackage.json')).status).toBe(404);
+  });
 });

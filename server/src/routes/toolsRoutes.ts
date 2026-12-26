@@ -1,4 +1,7 @@
 import crypto from 'node:crypto';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { Router, type Response } from 'express';
 import { z } from 'zod';
 import {
@@ -25,6 +28,47 @@ import { FaviconCacheService, buildMonogramSvg } from '../services/faviconCache.
 const DOMAIN_REGEX = /^[a-zA-Z0-9.-]{1,253}$/;
 const MAX_UPLOAD_ICON_BYTES = 512 * 1024;
 const MAX_USER_UPLOADED_ICONS = 200; // 512 KB
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const DOCS_DIR = path.resolve(__dirname, '..', '..', '..', 'docs');
+
+const ALLOWED_DOC_PAGES: ReadonlyArray<{
+  slug: string;
+  title: string;
+  description: string;
+  file: string;
+}> = [
+  {
+    slug: 'user-guide',
+    title: 'User Guide',
+    description: 'Boards, lists, bookmarks, drag-and-drop, Trash, search, and settings',
+    file: 'user-guide.md',
+  },
+  {
+    slug: 'local-container',
+    title: 'Local Container Testing',
+    description: 'Running SBM locally with Podman (macOS) or Docker Compose',
+    file: 'local-container.md',
+  },
+  {
+    slug: 'vserver-deployment',
+    title: 'vServer Deployment',
+    description: 'Production deployment with GHCR, Docker Compose, and HTTPS',
+    file: 'vserver-deployment.md',
+  },
+  {
+    slug: 'architecture',
+    title: 'Architecture',
+    description: 'System design, storage model, security boundaries, and API overview',
+    file: 'architecture.md',
+  },
+  {
+    slug: 'implementation',
+    title: 'Implementation Guide',
+    description: 'Developer setup, scripts, testing, and contributing guidelines',
+    file: 'implementation.md',
+  },
+];
 
 const uploadIconSchema = z.object({
   dataBase64: z.string().min(8).max(750_000),
@@ -333,6 +377,35 @@ export function createToolsRouter(
         return;
       }
       res.status(404).end();
+    }
+  });
+
+  // GET /api/docs — public list of allow-listed Markdown documentation pages
+  router.get('/docs', (_req, res: Response) => {
+    res.json({
+      pages: ALLOWED_DOC_PAGES.map(({ slug, title, description }) => ({
+        slug,
+        title,
+        description,
+      })),
+    });
+  });
+
+  // GET /api/docs/:slug — public read-only Markdown content for an allow-listed doc page
+  router.get('/docs/:slug', async (req, res: Response) => {
+    const slug = String(req.params.slug ?? '')
+      .trim()
+      .toLowerCase();
+    const entry = ALLOWED_DOC_PAGES.find((p) => p.slug === slug);
+    if (!entry) {
+      res.status(404).json({ error: 'Documentation page not found' });
+      return;
+    }
+    try {
+      const content = await fs.readFile(path.join(DOCS_DIR, entry.file), 'utf-8');
+      res.json({ slug: entry.slug, title: entry.title, content });
+    } catch {
+      res.status(404).json({ error: 'Documentation file unavailable' });
     }
   });
 

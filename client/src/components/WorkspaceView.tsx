@@ -54,6 +54,7 @@ import {
 } from './Modals';
 import { TrashDrawer } from './TrashDrawer';
 import { AdminUsersModal } from './AdminUsersModal';
+import { HelpDocsModal } from './HelpDocsModal';
 import { UndoToast } from './UndoToast';
 import { InvitesPanel } from './InvitesPanel';
 
@@ -116,6 +117,7 @@ type ModalState =
   | { kind: 'confirm-delete-list'; list: BookmarkList }
   | { kind: 'transfer-list'; list: BookmarkList }
   | { kind: 'manage-users' }
+  | { kind: 'help' }
   | { kind: 'settings'; initialTab: SettingsTab }
   | { kind: 'about' };
 
@@ -931,6 +933,7 @@ export function WorkspaceView({
           checkingBrokenLinks={checkingBrokenLinks}
           onManageUsers={() => setModal({ kind: 'manage-users' })}
           onRefreshIconCache={() => void handleRefreshIconCache()}
+          onOpenHelp={() => setModal({ kind: 'help' })}
           onOpenAbout={() => setModal({ kind: 'about' })}
           onLogout={onLogout}
           isAdmin={user.role === 'admin'}
@@ -1354,6 +1357,8 @@ export function WorkspaceView({
       {modal.kind === 'manage-users' && (
         <AdminUsersModal currentUserId={user.id} onClose={() => setModal({ kind: 'none' })} />
       )}
+
+      {modal.kind === 'help' && <HelpDocsModal onClose={() => setModal({ kind: 'none' })} />}
 
       {undoAction && (
         <UndoToast
