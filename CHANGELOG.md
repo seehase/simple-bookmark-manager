@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.0.1](https://github.com/seehase/simple-bookmark-manager/compare/simple-bookmark-manager-v1.0.0...simple-bookmark-manager-v1.0.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* **deps:** release 1.0.1 with updated dependencies and Node 26 runtime ([126b72c](https://github.com/seehase/simple-bookmark-manager/commit/126b72c0d535ed4bc3e0ddf2037f1c2cfe262e92))
+* **deps:** release 1.0.1 with updated dependencies and Node 26 runtime ([ba9827e](https://github.com/seehase/simple-bookmark-manager/commit/ba9827e44af2d7250369f3614d3ce6cb7ae9f2db))
+
 ## [1.0.0](https://github.com/seehase/simple-bookmark-manager/compare/simple-bookmark-manager-v0.3.0...simple-bookmark-manager-v1.0.0) (2026-12-26)
 
 
