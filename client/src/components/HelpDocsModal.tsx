@@ -43,8 +43,10 @@ function renderInlineMarkdown(
       if (linkMatch) {
         const [, label, href] = linkMatch;
         const cleanHref = href.trim();
-        if (cleanHref.endsWith('.md')) {
-          const slug = cleanHref
+        const withoutAnchor = cleanHref.replace(/#.*$/, '');
+        if (withoutAnchor.endsWith('.md')) {
+          const slug = withoutAnchor
+            .replace(/^\.\//, '')
             .replace(/^docs\//, '')
             .replace(/\.md$/, '')
             .toLowerCase();

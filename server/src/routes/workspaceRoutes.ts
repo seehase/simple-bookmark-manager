@@ -697,10 +697,38 @@ export function createWorkspaceRouter(
       if (idx === -1) return null;
 
       const entry = trash[idx];
-      const current = await storage.readUserConfig(userId);
+      const [current, allLists] = await Promise.all([
+        storage.readUserConfig(userId),
+        storage.readAllLists(userId),
+      ]);
       if (!current) return null;
 
+      const existingListCount = Object.keys(allLists).length;
+      const existingBookmarkCount = Object.values(allLists).reduce(
+        (sum, l) => sum + l.items.length,
+        0,
+      );
+
       if (entry.type === 'board') {
+        if (current.boards.length >= config.maxBoardsPerUser) {
+          return {
+            error: `Maximum number of boards reached (${config.maxBoardsPerUser})`,
+            status: 400 as const,
+          };
+        }
+        if (existingListCount + entry.lists.length > config.maxListsPerUser) {
+          return {
+            error: `Maximum number of lists reached (${config.maxListsPerUser})`,
+            status: 400 as const,
+          };
+        }
+        const restoreBookmarks = entry.lists.reduce((sum, l) => sum + l.items.length, 0);
+        if (existingBookmarkCount + restoreBookmarks > config.maxBookmarksPerUser) {
+          return {
+            error: `Maximum number of bookmarks reached (${config.maxBookmarksPerUser})`,
+            status: 400 as const,
+          };
+        }
         const boardExists = current.boards.some((b) => b.id === entry.board.id);
         const restoredBoard: Board = boardExists
           ? { ...entry.board, id: crypto.randomUUID() }
@@ -714,6 +742,18 @@ export function createWorkspaceRouter(
           boards: [...current.boards, restoredBoard],
         });
       } else if (entry.type === 'list') {
+        if (existingListCount >= config.maxListsPerUser) {
+          return {
+            error: `Maximum number of lists reached (${config.maxListsPerUser})`,
+            status: 400 as const,
+          };
+        }
+        if (existingBookmarkCount + entry.list.items.length > config.maxBookmarksPerUser) {
+          return {
+            error: `Maximum number of bookmarks reached (${config.maxBookmarksPerUser})`,
+            status: 400 as const,
+          };
+        }
         const listExists = Boolean(await storage.readList(userId, entry.list.id));
         const restoredList: BookmarkList = listExists
           ? { ...entry.list, id: crypto.randomUUID() }
@@ -734,6 +774,12 @@ export function createWorkspaceRouter(
         await storage.writeUserConfig(userId, { ...current, boards });
       } else {
         // entry.type === 'bookmark'
+        if (existingBookmarkCount >= config.maxBookmarksPerUser) {
+          return {
+            error: `Maximum number of bookmarks reached (${config.maxBookmarksPerUser})`,
+            status: 400 as const,
+          };
+        }
         const candidateListIds = [
           target.targetListId,
           entry.sourceListId,
@@ -783,6 +829,10 @@ export function createWorkspaceRouter(
 
     if (!restored) {
       res.status(404).json({ error: 'Trash item not found' });
+      return;
+    }
+    if ('error' in restored) {
+      res.status(restored.status).json({ error: restored.error });
       return;
     }
     res.json({ workspace: restored.workspace });

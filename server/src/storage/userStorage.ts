@@ -103,16 +103,29 @@ export class UserStorageService {
     return this.getDirectorySizeBytes(this.dataRoot);
   }
 
-  async assertUserWriteQuota(userId: string, additionalBytes: number): Promise<void> {
+  async assertUserWriteQuota(
+    userId: string,
+    newFileBytes: number,
+    existingFilePath?: string,
+  ): Promise<void> {
+    let existingBytes = 0;
+    if (existingFilePath) {
+      const stat = await fs.stat(existingFilePath).catch(() => null);
+      if (stat) existingBytes = stat.size;
+    }
+    const deltaBytes = Math.max(0, newFileBytes - existingBytes);
+    // Always allow shrinking or equal-size overwrites so users can free space
+    if (deltaBytes === 0) return;
+
     const [userBytes, totalBytes] = await Promise.all([
       this.getUserStorageBytes(userId),
       this.getTotalDataStorageBytes(),
     ]);
-    if (userBytes + additionalBytes > this.maxUserStorageBytes) {
+    if (userBytes + deltaBytes > this.maxUserStorageBytes) {
       const limitMb = Math.round((this.maxUserStorageBytes / (1024 * 1024)) * 10) / 10;
       throw new QuotaExceededError(`User storage quota exceeded (${limitMb} MB max)`);
     }
-    if (totalBytes + additionalBytes > this.maxDataVolumeBytes) {
+    if (totalBytes + deltaBytes > this.maxDataVolumeBytes) {
       throw new QuotaExceededError('Server data volume capacity limit reached');
     }
   }
@@ -368,9 +381,10 @@ export class UserStorageService {
 
   async writeUserConfig(userId: string, config: UserConfig): Promise<UserConfig> {
     const validated = userConfigSchema.parse(config);
+    const configPath = this.userConfigPath(userId);
     const estBytes = Buffer.byteLength(JSON.stringify(validated), 'utf-8');
-    await this.assertUserWriteQuota(userId, estBytes);
-    await this.writeJsonAtomic(this.userConfigPath(userId), validated);
+    await this.assertUserWriteQuota(userId, estBytes, configPath);
+    await this.writeJsonAtomic(configPath, validated);
     return validated;
   }
 
@@ -382,9 +396,10 @@ export class UserStorageService {
 
   async writeList(userId: string, list: BookmarkList): Promise<BookmarkList> {
     const validated = bookmarkListSchema.parse(list);
+    const listPath = this.userListPath(userId, validated.id);
     const estBytes = Buffer.byteLength(JSON.stringify(validated), 'utf-8');
-    await this.assertUserWriteQuota(userId, estBytes);
-    await this.writeJsonAtomic(this.userListPath(userId, validated.id), validated);
+    await this.assertUserWriteQuota(userId, estBytes, listPath);
+    await this.writeJsonAtomic(listPath, validated);
     return validated;
   }
 
