@@ -9,6 +9,7 @@ import {
   Link2Off,
   LogOut,
   Moon,
+  MoreHorizontal,
   Pencil,
   Plus,
   RefreshCw,
@@ -76,6 +77,33 @@ function SortableBoardTab({
       id: makeBoardDndId(board.id),
     });
 
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [menuPos, setMenuPos] = useState<{ top: number; left: number } | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+  const btnRef = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    function handleOutside(e: MouseEvent) {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setMenuOpen(false);
+      }
+    }
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [menuOpen]);
+
+  function toggleMenu() {
+    setMenuOpen((prev) => {
+      const next = !prev;
+      if (next && btnRef.current) {
+        const rect = btnRef.current.getBoundingClientRect();
+        setMenuPos({ top: rect.bottom + 4, left: rect.left });
+      }
+      return next;
+    });
+  }
+
   const style = {
     transform: CSS.Transform.toString(transform),
     transition,
@@ -98,34 +126,67 @@ function SortableBoardTab({
         type="button"
         onClick={onSelect}
         title="Click to switch, drag to reorder"
-        className="px-2.5 py-1.5 cursor-grab active:cursor-grabbing"
+        className="pl-2.5 pr-1.5 py-1.5 cursor-grab active:cursor-grabbing"
         {...attributes}
         {...listeners}
       >
         {board.title}
       </button>
-      {isActive && (
-        <span className="inline-flex items-center pr-1 gap-0.5">
-          <button
-            type="button"
-            aria-label={`Rename board ${board.title}`}
-            onClick={onRename}
-            className="p-0.5 rounded hover:bg-blue-100 dark:hover:bg-blue-900 cursor-pointer"
+      <div className="relative pr-1" ref={menuRef}>
+        <button
+          ref={btnRef}
+          type="button"
+          aria-label={`Board actions for ${board.title}`}
+          aria-haspopup="menu"
+          aria-expanded={menuOpen}
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={toggleMenu}
+          title="Board actions"
+          className={`p-0.5 rounded hover:bg-blue-100 dark:hover:bg-blue-900/60 transition-opacity cursor-pointer ${
+            menuOpen ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 focus:opacity-100'
+          }`}
+        >
+          <MoreHorizontal className="w-3.5 h-3.5" />
+        </button>
+        {menuOpen && (
+          <div
+            role="menu"
+            style={
+              menuPos ? { position: 'fixed', top: menuPos.top, left: menuPos.left } : undefined
+            }
+            className="w-36 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-lg py-1 z-50"
           >
-            <Pencil className="w-3 h-3" />
-          </button>
-          {canDelete && (
             <button
               type="button"
-              aria-label={`Delete board ${board.title}`}
-              onClick={onDelete}
-              className="p-0.5 rounded hover:bg-red-100 dark:hover:bg-red-900/50 text-red-500 cursor-pointer"
+              role="menuitem"
+              aria-label={`Rename board ${board.title}`}
+              onClick={() => {
+                setMenuOpen(false);
+                onRename();
+              }}
+              className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
             >
-              <Trash2 className="w-3 h-3" />
+              <Pencil className="w-3 h-3 text-slate-400" />
+              Rename
             </button>
-          )}
-        </span>
-      )}
+            {canDelete && (
+              <button
+                type="button"
+                role="menuitem"
+                aria-label={`Delete board ${board.title}`}
+                onClick={() => {
+                  setMenuOpen(false);
+                  onDelete();
+                }}
+                className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 cursor-pointer"
+              >
+                <Trash2 className="w-3 h-3" />
+                Delete
+              </button>
+            )}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

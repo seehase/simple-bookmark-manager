@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react';
 import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import {
@@ -6,6 +7,7 @@ import {
   ChevronRight,
   ExternalLink,
   GripVertical,
+  MoreHorizontal,
   Pencil,
   Plus,
   Trash2,
@@ -188,6 +190,20 @@ export function BookmarkListCard({
     disabled: dndDisabled,
   });
 
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    function handleOutside(e: MouseEvent) {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setMenuOpen(false);
+      }
+    }
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [menuOpen]);
+
   const style = {
     transform: CSS.Transform.toString(transform),
     transition,
@@ -205,7 +221,7 @@ export function BookmarkListCard({
       ref={setNodeRef}
       style={style}
       aria-label={list.title}
-      className={`rounded-xl overflow-hidden transition-shadow ${
+      className={`group/card rounded-xl transition-shadow ${
         isDropTarget ? 'ring-2 ring-blue-500 ring-offset-2 dark:ring-offset-slate-950' : ''
       } ${
         showBorders
@@ -215,7 +231,7 @@ export function BookmarkListCard({
     >
       {/* List Header */}
       <div
-        className={`group flex items-center justify-between gap-2 px-3 py-2 ${
+        className={`flex items-center justify-between gap-2 px-3 py-2 ${
           showBorders ? 'border-b border-slate-100 dark:border-slate-800' : ''
         }`}
       >
@@ -252,56 +268,99 @@ export function BookmarkListCard({
           <span className="text-[11px] text-slate-400 shrink-0">{items.length}</span>
         </div>
 
-        <div className="flex items-center gap-0.5 opacity-70 group-hover:opacity-100 transition-opacity shrink-0">
+        <div
+          className={`flex items-center gap-0.5 transition-opacity shrink-0 ${
+            menuOpen
+              ? 'opacity-100'
+              : 'opacity-0 group-hover/card:opacity-100 focus-within:opacity-100'
+          }`}
+        >
           <button
             type="button"
             aria-label={`Add bookmark to ${list.title}`}
             onClick={onAddItem}
-            title="Add bookmark"
+            title="Add link"
             className="p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 hover:text-blue-600 cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
           </button>
-          {items.length > 0 && (
+          <div className="relative" ref={menuRef}>
             <button
               type="button"
-              aria-label={`Open all in ${list.title}`}
-              onClick={handleOpenAll}
-              title="Open all links"
+              aria-label={`List actions for ${list.title}`}
+              aria-haspopup="menu"
+              aria-expanded={menuOpen}
+              onClick={() => setMenuOpen((prev) => !prev)}
+              title="More list actions"
               className="p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 cursor-pointer"
             >
-              <ExternalLink className="w-3.5 h-3.5" />
+              <MoreHorizontal className="w-3.5 h-3.5" />
             </button>
-          )}
-          {onTransferList && (
-            <button
-              type="button"
-              aria-label={`Move or copy list ${list.title}`}
-              onClick={onTransferList}
-              title="Move or copy to another board"
-              className="p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 cursor-pointer"
-            >
-              <ArrowRightLeft className="w-3.5 h-3.5" />
-            </button>
-          )}
-          <button
-            type="button"
-            aria-label={`Edit list ${list.title}`}
-            onClick={onEditList}
-            title="Edit list"
-            className="p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 cursor-pointer"
-          >
-            <Pencil className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
-            aria-label={`Delete list ${list.title}`}
-            onClick={onDeleteList}
-            title="Delete list"
-            className="p-1 rounded hover:bg-red-50 dark:hover:bg-red-950/50 text-slate-500 hover:text-red-600 cursor-pointer"
-          >
-            <Trash2 className="w-3.5 h-3.5" />
-          </button>
+            {menuOpen && (
+              <div
+                role="menu"
+                className="absolute right-0 mt-1 w-44 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-lg py-1 z-30"
+              >
+                {items.length > 0 && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    aria-label={`Open all in ${list.title}`}
+                    onClick={() => {
+                      setMenuOpen(false);
+                      handleOpenAll();
+                    }}
+                    className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5 text-slate-400" />
+                    Open all links
+                  </button>
+                )}
+                {onTransferList && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    aria-label={`Move or copy list ${list.title}`}
+                    onClick={() => {
+                      setMenuOpen(false);
+                      onTransferList();
+                    }}
+                    className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                  >
+                    <ArrowRightLeft className="w-3.5 h-3.5 text-slate-400" />
+                    Move / Copy
+                  </button>
+                )}
+                <button
+                  type="button"
+                  role="menuitem"
+                  aria-label={`Edit list ${list.title}`}
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onEditList();
+                  }}
+                  className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                >
+                  <Pencil className="w-3.5 h-3.5 text-slate-400" />
+                  Edit List
+                </button>
+                <div className="my-1 border-t border-slate-100 dark:border-slate-800" />
+                <button
+                  type="button"
+                  role="menuitem"
+                  aria-label={`Delete list ${list.title}`}
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onDeleteList();
+                  }}
+                  className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  Delete List
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
