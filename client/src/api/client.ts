@@ -6,6 +6,8 @@ import type {
   HealthResponse,
   IconConfig,
   InviteSummary,
+  PowChallengeResponse,
+  PowSolution,
   TrashEntry,
   UserConfig,
   UserPublic,
@@ -100,6 +102,9 @@ export const authApi = {
   config(): Promise<AuthConfigResponse> {
     return apiFetch<AuthConfigResponse>('/api/auth/config');
   },
+  pow(): Promise<PowChallengeResponse> {
+    return apiFetch<PowChallengeResponse>('/api/auth/pow');
+  },
   createBootstrapInvite(): Promise<{ inviteCode: string; invite: InviteSummary }> {
     return apiFetch<{ inviteCode: string; invite: InviteSummary }>('/api/auth/bootstrap-invite', {
       method: 'POST',
@@ -118,8 +123,14 @@ export const authApi = {
       method: 'DELETE',
     });
   },
-  me(): Promise<{ user: UserPublic }> {
-    return apiFetch<{ user: UserPublic }>('/api/auth/me');
+  me(): Promise<{
+    user: UserPublic;
+    features?: { allowIconUploads: boolean; allowIconUrlProxy: boolean };
+  }> {
+    return apiFetch<{
+      user: UserPublic;
+      features?: { allowIconUploads: boolean; allowIconUrlProxy: boolean };
+    }>('/api/auth/me');
   },
   async login(username: string, password: string): Promise<{ user: UserPublic }> {
     const result = await apiFetch<{ user: UserPublic }>('/api/auth/login', {
@@ -133,10 +144,17 @@ export const authApi = {
     username: string,
     password: string,
     inviteCode?: string,
+    extras?: { website?: string; pow?: PowSolution },
   ): Promise<{ user: UserPublic }> {
     const result = await apiFetch<{ user: UserPublic }>('/api/auth/register', {
       method: 'POST',
-      body: JSON.stringify({ username, password, inviteCode }),
+      body: JSON.stringify({
+        username,
+        password,
+        inviteCode,
+        website: extras?.website,
+        pow: extras?.pow,
+      }),
     });
     clearCsrfToken();
     return result;
@@ -300,6 +318,17 @@ export const toolsApi = {
       body: JSON.stringify({ dataBase64 }),
     });
   },
+  checkBrokenLinks(
+    urls: string[],
+  ): Promise<{ brokenUrls: string[]; checkedCount: number; skippedCount: number }> {
+    return apiFetch<{ brokenUrls: string[]; checkedCount: number; skippedCount: number }>(
+      '/api/tools/check-links',
+      {
+        method: 'POST',
+        body: JSON.stringify({ urls }),
+      },
+    );
+  },
 };
 
 export const trashApi = {
@@ -329,5 +358,50 @@ export const trashApi = {
     return apiFetch<{ ok: boolean }>('/api/trash', {
       method: 'DELETE',
     });
+  },
+};
+
+export const adminApi = {
+  listUsers(): Promise<{ users: UserPublic[] }> {
+    return apiFetch<{ users: UserPublic[] }>('/api/auth/admin/users');
+  },
+  setUserBlocked(userId: string, blocked: boolean): Promise<{ user: UserPublic }> {
+    return apiFetch<{ user: UserPublic }>(`/api/auth/admin/users/${userId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ blocked }),
+    });
+  },
+  deleteUser(userId: string): Promise<{ ok: boolean }> {
+    return apiFetch<{ ok: boolean }>(`/api/auth/admin/users/${userId}`, {
+      method: 'DELETE',
+    });
+  },
+  pruneDormantUsers(
+    inactiveDays: number,
+  ): Promise<{ removedCount: number; removedUsernames: string[] }> {
+    return apiFetch<{ removedCount: number; removedUsernames: string[] }>(
+      '/api/auth/admin/users/prune',
+      {
+        method: 'POST',
+        body: JSON.stringify({ inactiveDays }),
+      },
+    );
+  },
+};
+
+export interface DocPageSummary {
+  slug: string;
+  title: string;
+  description: string;
+}
+
+export const docsApi = {
+  list(): Promise<{ pages: DocPageSummary[] }> {
+    return apiFetch<{ pages: DocPageSummary[] }>('/api/docs');
+  },
+  get(slug: string): Promise<{ slug: string; title: string; content: string }> {
+    return apiFetch<{ slug: string; title: string; content: string }>(
+      `/api/docs/${encodeURIComponent(slug)}`,
+    );
   },
 };

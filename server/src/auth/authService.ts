@@ -39,6 +39,8 @@ export function toPublicUser(user: StoredUser): UserPublic {
     username: user.username,
     role: user.role,
     createdAt: user.createdAt,
+    blocked: Boolean(user.blocked),
+    lastActiveAt: user.lastActiveAt ?? user.createdAt,
   };
 }
 
@@ -87,6 +89,9 @@ export class AuthService {
       needsBootstrap,
       bootstrapInviteIssued,
       inviteExpiryDays: this.config.inviteExpiryDays,
+      requirePow: this.config.requirePowOnRegister,
+      allowIconUploads: this.config.allowIconUploads,
+      allowIconUrlProxy: this.config.allowIconUrlProxy,
     };
   }
 
@@ -186,6 +191,10 @@ export class AuthService {
       this.storage.withLock('global:invites', async () => {
         const users = await this.storage.readUsers();
 
+        if (this.config.maxUsers > 0 && users.length >= this.config.maxUsers) {
+          throw new AuthError('Maximum number of accounts reached on this server', 403);
+        }
+
         if (users.some((u) => u.username.toLowerCase() === normalized)) {
           throw new AuthError('Username is already taken', 409);
         }
@@ -227,6 +236,8 @@ export class AuthService {
           passwordHash,
           role: users.length === 0 ? 'admin' : 'user',
           createdAt: new Date(now).toISOString(),
+          blocked: false,
+          lastActiveAt: new Date(now).toISOString(),
         };
 
         users.push(newUser);
@@ -268,8 +279,24 @@ export class AuthService {
       throw new AuthError('Invalid username or password', 401);
     }
 
-    const token = await this.createSession(user.id);
-    return { user: toPublicUser(user), token };
+    if (user.blocked) {
+      throw new AuthError('Account has been blocked by an administrator', 403);
+    }
+
+    const nowIso = new Date().toISOString();
+    const updatedUser = await this.storage.withLock('global:users', async () => {
+      const currentUsers = await this.storage.readUsers();
+      const target = currentUsers.find((u) => u.id === user.id);
+      if (target) {
+        target.lastActiveAt = nowIso;
+        await this.storage.writeUsers(currentUsers);
+        return target;
+      }
+      return user;
+    });
+
+    const token = await this.createSession(updatedUser.id);
+    return { user: toPublicUser(updatedUser), token };
   }
 
   async createSession(userId: string): Promise<string> {
@@ -300,6 +327,7 @@ export class AuthService {
     const tokenHash = hashToken(token);
     const now = Date.now();
 
+    let touchActivity = false;
     const matchedUserId = await this.storage.withLock('global:sessions', async () => {
       const sessions = await this.storage.readSessions();
       const idx = sessions.findIndex((s) => s.tokenHash === tokenHash);
@@ -314,6 +342,7 @@ export class AuthService {
 
       if (now - session.lastSeenAt > 5 * 60 * 1000) {
         session.lastSeenAt = now;
+        touchActivity = true;
         await this.storage.writeSessions(sessions);
       }
       return session.userId;
@@ -322,7 +351,22 @@ export class AuthService {
     if (!matchedUserId) return null;
     const users = await this.storage.readUsers();
     const user = users.find((u) => u.id === matchedUserId);
-    return user ? toPublicUser(user) : null;
+    if (!user || user.blocked) return null;
+
+    if (touchActivity) {
+      const nowIso = new Date(now).toISOString();
+      await this.storage.withLock('global:users', async () => {
+        const latest = await this.storage.readUsers();
+        const target = latest.find((u) => u.id === matchedUserId);
+        if (target && !target.blocked) {
+          target.lastActiveAt = nowIso;
+          await this.storage.writeUsers(latest);
+        }
+      });
+      user.lastActiveAt = nowIso;
+    }
+
+    return toPublicUser(user);
   }
 
   async invalidateAllUserSessions(userId: string): Promise<void> {
@@ -340,5 +384,90 @@ export class AuthService {
       const remaining = sessions.filter((s) => s.tokenHash !== tokenHash);
       await this.storage.writeSessions(remaining);
     });
+  }
+
+  async listUsers(): Promise<UserPublic[]> {
+    const users = await this.storage.readUsers();
+    return users.map(toPublicUser).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  }
+
+  async setUserBlocked(
+    adminId: string,
+    targetUserId: string,
+    blocked: boolean,
+  ): Promise<UserPublic> {
+    if (adminId === targetUserId) {
+      throw new AuthError('You cannot block your own account', 400);
+    }
+    const updated = await this.storage.withLock('global:users', async () => {
+      const users = await this.storage.readUsers();
+      const target = users.find((u) => u.id === targetUserId);
+      if (!target) throw new AuthError('User not found', 404);
+      if (target.role === 'admin') {
+        throw new AuthError('Admin accounts cannot be blocked', 400);
+      }
+      target.blocked = blocked;
+      await this.storage.writeUsers(users);
+      return target;
+    });
+    if (blocked) {
+      await this.invalidateAllUserSessions(targetUserId);
+    }
+    return toPublicUser(updated);
+  }
+
+  async deleteUser(adminId: string, targetUserId: string): Promise<void> {
+    if (adminId === targetUserId) {
+      throw new AuthError('You cannot delete your own account', 400);
+    }
+    await this.storage.withLock('global:users', async () => {
+      const users = await this.storage.readUsers();
+      const idx = users.findIndex((u) => u.id === targetUserId);
+      if (idx === -1) throw new AuthError('User not found', 404);
+      if (users[idx].role === 'admin') {
+        throw new AuthError('Admin accounts cannot be deleted', 400);
+      }
+      users.splice(idx, 1);
+      await this.storage.writeUsers(users);
+    });
+    await this.invalidateAllUserSessions(targetUserId);
+    await this.storage.deleteUserData(targetUserId);
+  }
+
+  async pruneDormantUsers(
+    adminId: string,
+    inactiveDays: number,
+  ): Promise<{ removedCount: number; removedUsernames: string[] }> {
+    const cutoffMs = Date.now() - inactiveDays * 24 * 60 * 60 * 1000;
+    const removed = await this.storage.withLock('global:users', async () => {
+      const users = await this.storage.readUsers();
+      const toRemove: StoredUser[] = [];
+      const toKeep: StoredUser[] = [];
+
+      for (const u of users) {
+        const lastMs = Date.parse(u.lastActiveAt ?? u.createdAt);
+        const isDormant = Number.isFinite(lastMs) && lastMs <= cutoffMs;
+        if (u.id !== adminId && u.role !== 'admin' && isDormant) {
+          toRemove.push(u);
+        } else {
+          toKeep.push(u);
+        }
+      }
+
+      if (toRemove.length > 0) {
+        await this.storage.writeUsers(toKeep);
+      }
+      return toRemove;
+    });
+
+    for (const u of removed) {
+      await this.invalidateAllUserSessions(u.id);
+      await this.storage.deleteUserData(u.id);
+    }
+
+    return {
+      removedCount: removed.length,
+      removedUsernames: removed.map((u) => u.username),
+    };
   }
 }

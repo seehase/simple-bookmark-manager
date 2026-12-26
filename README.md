@@ -1,5 +1,9 @@
 # SBM — Simple Bookmark Manager
 
+> **100% Free & Open Source (MIT) · No Ads · No Tracking · No Email Required**
+>
+> Uses only strictly necessary first-party session & CSRF cookies when signed in — zero analytics, zero third-party cookies.
+
 A fast, self-hosted visual bookmark manager and start page built with **Node.js, Express, React, TypeScript, Tailwind CSS, and `@dnd-kit`**. Organize links into multi-board, column-stacked lists with drag-and-drop, quick links, instant search, favicons/emojis/icons, and simple per-user JSON persistence on a mounted Docker volume.
 
 ![SBM Screenshot](docs/img/example.png)
@@ -101,8 +105,9 @@ Pre-configured IDE run configurations loading `.env.local` are included for:
 - [vServer Deployment Guide (Docker + GHCR + HTTPS)](docs/vserver-deployment.md)
 - [Architecture](docs/architecture.md)
 - [Implementation & Developer Guide](docs/implementation.md)
+- [How to Contribute](docs/contributing.md)
 - [Agent Handbook](AGENT.md)
 
 ## License
 
-See [LICENSE](LICENSE).
+Licensed under the [MIT License](LICENSE).

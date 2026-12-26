@@ -22,6 +22,10 @@ RUN npm --workspace=shared run build \
 FROM node:22-alpine AS runtime
 WORKDIR /app
 
+LABEL org.opencontainers.image.title="SimpleBookmarkManager (SBM)" \
+      org.opencontainers.image.source="https://github.com/seehase/simple-bookmark-manager" \
+      org.opencontainers.image.licenses="MIT"
+
 ENV NODE_ENV=production \
     HOST=0.0.0.0 \
     PORT=3333 \
@@ -37,6 +41,7 @@ RUN npm ci --omit=dev --workspace=shared --workspace=server
 COPY --from=builder /app/shared/dist ./shared/dist
 COPY --from=builder /app/server/dist ./server/dist
 COPY --from=builder /app/client/dist ./client/dist
+COPY docs ./docs
 
 RUN mkdir -p /data && chown -R node:node /app /data
 

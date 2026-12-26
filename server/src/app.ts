@@ -8,7 +8,7 @@ import rateLimit from 'express-rate-limit';
 import type { HealthResponse } from '@sbm/shared';
 import type { AppConfig } from './config.js';
 import { logger } from './logger.js';
-import { UserStorageService } from './storage/userStorage.js';
+import { QuotaExceededError, UserStorageService } from './storage/userStorage.js';
 import { AuthService } from './auth/authService.js';
 import { createCsrfMiddleware } from './auth/middleware.js';
 import { createAuthRouter } from './routes/authRoutes.js';
@@ -24,14 +24,17 @@ export interface CreateAppResult {
 const ALLOWED_METHODS = new Set(['GET', 'HEAD', 'OPTIONS', 'POST', 'PATCH', 'DELETE']);
 
 export async function createApp(config: AppConfig): Promise<CreateAppResult> {
-  const storage = new UserStorageService(config.dataDir);
+  const storage = new UserStorageService(config.dataDir, {
+    maxUserStorageBytes: config.maxUserStorageMb * 1024 * 1024,
+    maxDataVolumeBytes: config.maxDataVolumeGb * 1024 * 1024 * 1024,
+  });
   await storage.init();
   const authService = new AuthService(storage, config);
 
   const app = express();
   app.disable('x-powered-by');
-  if (config.nodeEnv === 'production') {
-    app.set('trust proxy', 1);
+  if (config.trustProxy !== false) {
+    app.set('trust proxy', config.trustProxy);
   }
 
   // Strict HTTP method allow-list (blocks TRACE, TRACK, PUT, etc.)
@@ -158,6 +161,10 @@ export async function createApp(config: AppConfig): Promise<CreateAppResult> {
 
   // Generic error handler (never expose stack traces to clients)
   app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    if (err instanceof QuotaExceededError) {
+      res.status(413).json({ error: err.message });
+      return;
+    }
     logger.error('Unhandled request error', {
       message: err instanceof Error ? err.message : String(err),
     });

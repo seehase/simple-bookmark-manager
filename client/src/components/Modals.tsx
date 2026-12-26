@@ -68,9 +68,13 @@ function ModalShell({
 function IconPickerFields({
   icon,
   onChange,
+  allowUpload = true,
+  allowIconUrl = allowUpload,
 }: {
   icon: IconConfig;
   onChange: (next: IconConfig) => void;
+  allowUpload?: boolean;
+  allowIconUrl?: boolean;
 }) {
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
@@ -102,8 +106,8 @@ function IconPickerFields({
     { id: 'auto', label: 'Auto' },
     { id: 'emoji', label: 'Emoji' },
     { id: 'lucide', label: 'Lucide' },
-    { id: 'url', label: 'Icon URL' },
-    { id: 'upload', label: 'Upload' },
+    ...(allowIconUrl ? [{ id: 'url' as const, label: 'Icon URL' }] : []),
+    ...(allowUpload ? [{ id: 'upload' as const, label: 'Upload' }] : []),
   ];
 
   return (
@@ -208,6 +212,10 @@ export function BookmarkModal({
   initialTitle = '',
   initialUrl = '',
   initialIcon = { type: 'auto', value: '' },
+  initialNotes = '',
+  initialTags = [],
+  allowUpload = true,
+  allowIconUrl = allowUpload,
   onFetchTitle,
   onSave,
   onClose,
@@ -216,13 +224,25 @@ export function BookmarkModal({
   initialTitle?: string;
   initialUrl?: string;
   initialIcon?: IconConfig;
+  initialNotes?: string;
+  initialTags?: string[];
+  allowUpload?: boolean;
+  allowIconUrl?: boolean;
   onFetchTitle?: (url: string) => Promise<string | null>;
-  onSave: (data: { title: string; url: string; icon: IconConfig }) => void;
+  onSave: (data: {
+    title: string;
+    url: string;
+    icon: IconConfig;
+    notes?: string;
+    tags?: string[];
+  }) => void;
   onClose: () => void;
 }) {
   const [title, setTitle] = useState(initialTitle);
   const [url, setUrl] = useState(initialUrl);
   const [icon, setIcon] = useState<IconConfig>(initialIcon);
+  const [notes, setNotes] = useState(initialNotes);
+  const [tagsInput, setTagsInput] = useState(initialTags.join(', '));
   const [fetching, setFetching] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -234,7 +254,23 @@ export function BookmarkModal({
       return;
     }
     const finalTitle = title.trim() || new URL(trimmedUrl).hostname;
-    onSave({ title: finalTitle, url: trimmedUrl, icon });
+    const trimmedNotes = notes.trim();
+    const parsedTags = Array.from(
+      new Set(
+        tagsInput
+          .split(',')
+          .map((t) => t.trim())
+          .filter(Boolean)
+          .map((t) => t.slice(0, 30)),
+      ),
+    ).slice(0, 10);
+    onSave({
+      title: finalTitle,
+      url: trimmedUrl,
+      icon,
+      notes: trimmedNotes || undefined,
+      tags: parsedTags.length > 0 ? parsedTags : undefined,
+    });
   }
 
   async function handleFetchTitle() {
@@ -303,7 +339,47 @@ export function BookmarkModal({
           />
         </div>
 
-        <IconPickerFields icon={icon} onChange={setIcon} />
+        <IconPickerFields
+          icon={icon}
+          onChange={setIcon}
+          allowUpload={allowUpload}
+          allowIconUrl={allowIconUrl}
+        />
+
+        <div>
+          <label
+            htmlFor="bm-tags"
+            className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1"
+          >
+            Tags <span className="text-slate-400 font-normal">(optional, comma-separated)</span>
+          </label>
+          <input
+            id="bm-tags"
+            type="text"
+            value={tagsInput}
+            onChange={(e) => setTagsInput(e.target.value)}
+            placeholder="work, docs, homelab"
+            className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-1.5 text-sm"
+          />
+        </div>
+
+        <div>
+          <label
+            htmlFor="bm-notes"
+            className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1"
+          >
+            Notes <span className="text-slate-400 font-normal">(optional)</span>
+          </label>
+          <input
+            id="bm-notes"
+            type="text"
+            maxLength={300}
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            placeholder="Short description or reminder"
+            className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-1.5 text-sm"
+          />
+        </div>
 
         {error && (
           <p role="alert" className="text-xs text-red-600 dark:text-red-400">
@@ -336,6 +412,8 @@ export function ListModal({
   initialTitle = '',
   initialColor = '#3b82f6',
   initialIcon = { type: 'auto', value: '' },
+  allowUpload = true,
+  allowIconUrl = allowUpload,
   onSave,
   onClose,
 }: {
@@ -343,6 +421,8 @@ export function ListModal({
   initialTitle?: string;
   initialColor?: string;
   initialIcon?: IconConfig;
+  allowUpload?: boolean;
+  allowIconUrl?: boolean;
   onSave: (data: { title: string; color: string; icon: IconConfig }) => void;
   onClose: () => void;
 }) {
@@ -400,7 +480,12 @@ export function ListModal({
           </div>
         </div>
 
-        <IconPickerFields icon={icon} onChange={setIcon} />
+        <IconPickerFields
+          icon={icon}
+          onChange={setIcon}
+          allowUpload={allowUpload}
+          allowIconUrl={allowIconUrl}
+        />
 
         <div className="flex justify-end gap-2 pt-2">
           <button

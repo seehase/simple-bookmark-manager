@@ -1,7 +1,7 @@
 import { Component, useCallback, useEffect, useState, type ReactNode } from 'react';
 import type { UserConfig, UserPublic } from '@sbm/shared';
 import { authApi } from './api/client';
-import { AuthView } from './components/AuthView';
+import { LandingPage } from './components/LandingPage';
 import { WorkspaceView } from './components/WorkspaceView';
 
 class AppErrorBoundary extends Component<{ children: ReactNode }, { errorMessage: string | null }> {
@@ -39,6 +39,10 @@ class AppErrorBoundary extends Component<{ children: ReactNode }, { errorMessage
 
 export function App() {
   const [user, setUser] = useState<UserPublic | null>(null);
+  const [features, setFeatures] = useState<{
+    allowIconUploads: boolean;
+    allowIconUrlProxy: boolean;
+  }>({ allowIconUploads: false, allowIconUrlProxy: false });
   const [loading, setLoading] = useState(true);
   const [backendVersion, setBackendVersion] = useState<string>('...');
 
@@ -66,7 +70,14 @@ export function App() {
     authApi
       .me()
       .then((res) => {
-        if (active) setUser(res.user);
+        if (!active) return;
+        setUser(res.user);
+        setFeatures(
+          res.features ?? {
+            allowIconUploads: res.user.role === 'admin',
+            allowIconUrlProxy: res.user.role === 'admin',
+          },
+        );
       })
       .catch(() => {
         if (active) setUser(null);
@@ -97,13 +108,31 @@ export function App() {
   }
 
   if (!user) {
-    return <AuthView onAuthenticated={setUser} backendVersion={backendVersion} />;
+    return (
+      <LandingPage
+        onAuthenticated={(authedUser) => {
+          setUser(authedUser);
+          setFeatures({
+            allowIconUploads: authedUser.role === 'admin',
+            allowIconUrlProxy: authedUser.role === 'admin',
+          });
+          authApi
+            .me()
+            .then((res) => {
+              if (res.features) setFeatures(res.features);
+            })
+            .catch(() => {});
+        }}
+        backendVersion={backendVersion}
+      />
+    );
   }
 
   return (
     <AppErrorBoundary>
       <WorkspaceView
         user={user}
+        features={features}
         backendVersion={backendVersion}
         onThemeChange={applyTheme}
         onLogout={() => void handleLogout()}

@@ -1,41 +1,29 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type RefObject } from 'react';
-import {
-  DndContext,
-  PointerSensor,
-  closestCenter,
-  useSensor,
-  useSensors,
-  type DragEndEvent,
-} from '@dnd-kit/core';
+import { useDroppable } from '@dnd-kit/core';
 import { SortableContext, horizontalListSortingStrategy, useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import {
   Bookmark,
+  BookOpen,
   ChevronDown,
-  Download,
   Info,
-  KeyRound,
+  Link2Off,
   LogOut,
   Moon,
-  Palette,
+  MoreHorizontal,
   Pencil,
   Plus,
   RefreshCw,
   Search,
   Settings,
-  SlidersHorizontal,
   Sun,
   Trash2,
   User,
+  Users,
   X,
 } from 'lucide-react';
 import type { Board, QuickLink, UserConfig } from '@sbm/shared';
-import {
-  computeBoardReorder,
-  computeQuickLinkReorder,
-  makeBoardDndId,
-  makeQuickLinkDndId,
-} from '../utils/dndHelpers';
+import { QL_DROPZONE_DND_ID, makeBoardDndId, makeQuickLinkDndId } from '../utils/dndHelpers';
 import { ItemIcon } from './ItemIcon';
 import type { SettingsTab } from './Modals';
 
@@ -52,21 +40,25 @@ interface TopBarProps {
   onAddBoard: () => void;
   onRenameBoard: (board: Board) => void;
   onDeleteBoard: (board: Board) => void;
-  onReorderBoards: (nextBoards: Board[]) => void;
   onAddQuickLink: () => void;
   onEditQuickLink: (ql: QuickLink) => void;
   onDeleteQuickLink: (ql: QuickLink) => void;
-  onReorderQuickLinks: (nextQuickLinks: QuickLink[]) => void;
   onAddList: () => void;
   onToggleTheme: () => void;
   onOpenSettings: (tab?: SettingsTab) => void;
   onOpenTrash: () => void;
   trashCount?: number;
   trashOpen?: boolean;
+  onFindBrokenLinks: () => void;
+  checkingBrokenLinks?: boolean;
+  onManageUsers: () => void;
   onRefreshIconCache: () => void;
+  onOpenHelp: () => void;
   onOpenAbout: () => void;
   onLogout: () => void;
   faviconVersion?: number;
+  isDraggingBookmark?: boolean;
+  brokenUrls?: Set<string>;
 }
 
 function SortableBoardTab({
@@ -84,9 +76,37 @@ function SortableBoardTab({
   onRename: () => void;
   onDelete: () => void;
 }) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
-    id: makeBoardDndId(board.id),
-  });
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging, isOver } =
+    useSortable({
+      id: makeBoardDndId(board.id),
+    });
+
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [menuPos, setMenuPos] = useState<{ top: number; left: number } | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+  const btnRef = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    function handleOutside(e: MouseEvent) {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setMenuOpen(false);
+      }
+    }
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [menuOpen]);
+
+  function toggleMenu() {
+    setMenuOpen((prev) => {
+      const next = !prev;
+      if (next && btnRef.current) {
+        const rect = btnRef.current.getBoundingClientRect();
+        setMenuPos({ top: rect.bottom + 4, left: rect.left });
+      }
+      return next;
+    });
+  }
 
   const style = {
     transform: CSS.Transform.toString(transform),
@@ -99,43 +119,78 @@ function SortableBoardTab({
       ref={setNodeRef}
       style={style}
       className={`group inline-flex items-center rounded-lg text-xs font-medium transition-colors shrink-0 ${
-        isActive
-          ? 'bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800'
-          : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 border border-transparent'
+        isOver && !isActive
+          ? 'ring-2 ring-blue-500 bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-400'
+          : isActive
+            ? 'bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800'
+            : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 border border-transparent'
       }`}
     >
       <button
         type="button"
         onClick={onSelect}
         title="Click to switch, drag to reorder"
-        className="px-2.5 py-1.5 cursor-grab active:cursor-grabbing"
+        className="pl-2.5 pr-1.5 py-1.5 cursor-grab active:cursor-grabbing"
         {...attributes}
         {...listeners}
       >
         {board.title}
       </button>
-      {isActive && (
-        <span className="inline-flex items-center pr-1 gap-0.5">
-          <button
-            type="button"
-            aria-label={`Rename board ${board.title}`}
-            onClick={onRename}
-            className="p-0.5 rounded hover:bg-blue-100 dark:hover:bg-blue-900 cursor-pointer"
+      <div className="relative pr-1" ref={menuRef}>
+        <button
+          ref={btnRef}
+          type="button"
+          aria-label={`Board actions for ${board.title}`}
+          aria-haspopup="menu"
+          aria-expanded={menuOpen}
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={toggleMenu}
+          title="Board actions"
+          className={`p-0.5 rounded hover:bg-blue-100 dark:hover:bg-blue-900/60 transition-opacity cursor-pointer ${
+            menuOpen ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 focus:opacity-100'
+          }`}
+        >
+          <MoreHorizontal className="w-3.5 h-3.5" />
+        </button>
+        {menuOpen && (
+          <div
+            role="menu"
+            style={
+              menuPos ? { position: 'fixed', top: menuPos.top, left: menuPos.left } : undefined
+            }
+            className="w-36 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-lg py-1 z-50"
           >
-            <Pencil className="w-3 h-3" />
-          </button>
-          {canDelete && (
             <button
               type="button"
-              aria-label={`Delete board ${board.title}`}
-              onClick={onDelete}
-              className="p-0.5 rounded hover:bg-red-100 dark:hover:bg-red-900/50 text-red-500 cursor-pointer"
+              role="menuitem"
+              aria-label={`Rename board ${board.title}`}
+              onClick={() => {
+                setMenuOpen(false);
+                onRename();
+              }}
+              className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
             >
-              <Trash2 className="w-3 h-3" />
+              <Pencil className="w-3 h-3 text-slate-400" />
+              Rename
             </button>
-          )}
-        </span>
-      )}
+            {canDelete && (
+              <button
+                type="button"
+                role="menuitem"
+                aria-label={`Delete board ${board.title}`}
+                onClick={() => {
+                  setMenuOpen(false);
+                  onDelete();
+                }}
+                className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 cursor-pointer"
+              >
+                <Trash2 className="w-3 h-3" />
+                Delete
+              </button>
+            )}
+          </div>
+        )}
+      </div>
     </div>
   );
 }
@@ -145,6 +200,7 @@ function SortableQuickLinkPill({
   linkTarget,
   dndDisabled,
   faviconVersion,
+  isBroken = false,
   onEdit,
   onDelete,
 }: {
@@ -152,6 +208,7 @@ function SortableQuickLinkPill({
   linkTarget: '_blank' | '_self';
   dndDisabled: boolean;
   faviconVersion: number;
+  isBroken?: boolean;
   onEdit: (ql: QuickLink) => void;
   onDelete: (ql: QuickLink) => void;
 }) {
@@ -180,7 +237,12 @@ function SortableQuickLinkPill({
         href={ql.url}
         target={linkTarget}
         rel="noopener noreferrer"
-        className="inline-flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-200 hover:text-blue-600 dark:hover:text-blue-400"
+        title={isBroken ? `[Broken link] ${ql.url}` : ql.url}
+        className={`inline-flex items-center gap-1.5 font-medium ${
+          isBroken
+            ? 'text-red-500/80 dark:text-red-400/80 line-through'
+            : 'text-slate-700 dark:text-slate-200 hover:text-blue-600 dark:hover:text-blue-400'
+        }`}
       >
         <ItemIcon
           icon={ql.icon}
@@ -228,26 +290,32 @@ export function TopBar({
   onAddBoard,
   onRenameBoard,
   onDeleteBoard,
-  onReorderBoards,
   onAddQuickLink,
   onEditQuickLink,
   onDeleteQuickLink,
-  onReorderQuickLinks,
   onAddList,
   onToggleTheme,
   onOpenSettings,
   onOpenTrash,
   trashCount = 0,
   trashOpen = false,
+  onFindBrokenLinks,
+  checkingBrokenLinks = false,
+  onManageUsers,
   onRefreshIconCache,
+  onOpenHelp,
   onOpenAbout,
   onLogout,
   faviconVersion = 0,
+  isDraggingBookmark = false,
+  brokenUrls,
 }: TopBarProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
   const linkTarget = config.openLinksInNewTab ? '_blank' : '_self';
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
+  const { setNodeRef: setQlDropRef, isOver: isOverQlZone } = useDroppable({
+    id: QL_DROPZONE_DND_ID,
+  });
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -275,30 +343,6 @@ export function TopBar({
     onSearchSubmit();
   }
 
-  function handleBoardDragEnd(event: DragEndEvent) {
-    if (!event.over) return;
-    const reordered = computeBoardReorder(
-      config.boards,
-      String(event.active.id),
-      String(event.over.id),
-    );
-    if (reordered) {
-      onReorderBoards(reordered);
-    }
-  }
-
-  function handleQuickLinkDragEnd(event: DragEndEvent) {
-    if (!event.over || config.sortMode !== 'manual') return;
-    const reordered = computeQuickLinkReorder(
-      config.quickLinks,
-      String(event.active.id),
-      String(event.over.id),
-    );
-    if (reordered) {
-      onReorderQuickLinks(reordered);
-    }
-  }
-
   return (
     <header className="sticky top-0 z-30 border-b border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md">
       {/* Row 1: Brand + Board Tabs + Search + Actions + User Menu */}
@@ -316,30 +360,24 @@ export function TopBar({
           <span className="font-bold tracking-tight text-sm hidden sm:inline">SBM</span>
         </button>
 
-        {/* Board Tabs (drag-and-drop reorderable) */}
+        {/* Board Tabs (drag-and-drop reorderable & drop target for moving lists) */}
         <nav aria-label="Boards" className="flex items-center gap-1 overflow-x-auto">
-          <DndContext
-            sensors={sensors}
-            collisionDetection={closestCenter}
-            onDragEnd={handleBoardDragEnd}
+          <SortableContext
+            items={config.boards.map((b) => makeBoardDndId(b.id))}
+            strategy={horizontalListSortingStrategy}
           >
-            <SortableContext
-              items={config.boards.map((b) => makeBoardDndId(b.id))}
-              strategy={horizontalListSortingStrategy}
-            >
-              {config.boards.map((board) => (
-                <SortableBoardTab
-                  key={board.id}
-                  board={board}
-                  isActive={board.id === activeBoard.id}
-                  canDelete={config.boards.length > 1}
-                  onSelect={() => onSelectBoard(board.id)}
-                  onRename={() => onRenameBoard(board)}
-                  onDelete={() => onDeleteBoard(board)}
-                />
-              ))}
-            </SortableContext>
-          </DndContext>
+            {config.boards.map((board) => (
+              <SortableBoardTab
+                key={board.id}
+                board={board}
+                isActive={board.id === activeBoard.id}
+                canDelete={config.boards.length > 1}
+                onSelect={() => onSelectBoard(board.id)}
+                onRename={() => onRenameBoard(board)}
+                onDelete={() => onDeleteBoard(board)}
+              />
+            ))}
+          </SortableContext>
           <button
             type="button"
             aria-label="New board"
@@ -448,83 +486,62 @@ export function TopBar({
                   }}
                   className="w-full flex items-center gap-2 px-3 py-2 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
                 >
-                  <Palette className="w-3.5 h-3.5 text-slate-400" />
-                  Appearance
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    onOpenSettings('preferences');
-                  }}
-                  className="w-full flex items-center gap-2 px-3 py-2 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-                >
-                  <SlidersHorizontal className="w-3.5 h-3.5 text-slate-400" />
-                  Preferences
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    onOpenSettings('import-export');
-                  }}
-                  className="w-full flex items-center gap-2 px-3 py-2 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-                >
-                  <Download className="w-3.5 h-3.5 text-slate-400" />
-                  Import / Export
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    onOpenSettings('invites');
-                  }}
-                  className="w-full flex items-center gap-2 px-3 py-2 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-                >
-                  <KeyRound className="w-3.5 h-3.5 text-slate-400" />
-                  Invite Users
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    onOpenSettings('appearance');
-                  }}
-                  className="w-full flex items-center gap-2 px-3 py-2 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-                >
                   <Settings className="w-3.5 h-3.5 text-slate-400" />
                   Settings
                 </button>
                 <button
                   type="button"
                   role="menuitem"
+                  disabled={checkingBrokenLinks}
                   onClick={() => {
                     setMenuOpen(false);
-                    onOpenTrash();
+                    onFindBrokenLinks();
+                  }}
+                  className="w-full flex items-center gap-2 px-3 py-2 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50 cursor-pointer"
+                >
+                  <Link2Off className="w-3.5 h-3.5 text-slate-400" />
+                  {checkingBrokenLinks ? 'Checking Links...' : 'Find Broken Links'}
+                </button>
+                {isAdmin && (
+                  <>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        onManageUsers();
+                      }}
+                      className="w-full flex items-center gap-2 px-3 py-2 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                    >
+                      <Users className="w-3.5 h-3.5 text-slate-400" />
+                      Manage Users
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        onRefreshIconCache();
+                      }}
+                      className="w-full flex items-center gap-2 px-3 py-2 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5 text-slate-400" />
+                      Refresh Icon Cache
+                    </button>
+                  </>
+                )}
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onOpenHelp();
                   }}
                   className="w-full flex items-center gap-2 px-3 py-2 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
                 >
-                  <Trash2 className="w-3.5 h-3.5 text-slate-400" />
-                  Trash
+                  <BookOpen className="w-3.5 h-3.5 text-slate-400" />
+                  Help &amp; Docs
                 </button>
-                {isAdmin && (
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setMenuOpen(false);
-                      onRefreshIconCache();
-                    }}
-                    className="w-full flex items-center gap-2 px-3 py-2 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-                  >
-                    <RefreshCw className="w-3.5 h-3.5 text-slate-400" />
-                    Refresh Icon Cache
-                  </button>
-                )}
                 <button
                   type="button"
                   role="menuitem"
@@ -556,35 +573,39 @@ export function TopBar({
         </div>
       </div>
 
-      {/* Row 2: Draggable Quick-Links Strip (toggleable via Appearance settings) */}
+      {/* Row 2: Draggable Quick-Links Strip (also droppable to pin bookmarks!) */}
       {config.showQuickLinks && (
-        <div className="border-t border-slate-100 dark:border-slate-800/80 bg-slate-50/70 dark:bg-slate-950/40">
+        <div
+          ref={setQlDropRef}
+          className={`border-t border-slate-100 dark:border-slate-800/80 transition-colors ${
+            isOverQlZone && isDraggingBookmark
+              ? 'bg-blue-50 dark:bg-blue-950/50 ring-2 ring-inset ring-blue-500'
+              : isDraggingBookmark
+                ? 'bg-blue-50/40 dark:bg-blue-950/20'
+                : 'bg-slate-50/70 dark:bg-slate-950/40'
+          }`}
+        >
           <div className="max-w-[1600px] mx-auto px-4 py-1.5 flex items-center gap-2 overflow-x-auto">
             <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 shrink-0">
-              Quick Links
+              {isDraggingBookmark ? 'Drop to pin' : 'Quick Links'}
             </span>
-            <DndContext
-              sensors={sensors}
-              collisionDetection={closestCenter}
-              onDragEnd={handleQuickLinkDragEnd}
+            <SortableContext
+              items={displayedQuickLinks.map((ql) => makeQuickLinkDndId(ql.id))}
+              strategy={horizontalListSortingStrategy}
             >
-              <SortableContext
-                items={displayedQuickLinks.map((ql) => makeQuickLinkDndId(ql.id))}
-                strategy={horizontalListSortingStrategy}
-              >
-                {displayedQuickLinks.map((ql) => (
-                  <SortableQuickLinkPill
-                    key={ql.id}
-                    ql={ql}
-                    linkTarget={linkTarget}
-                    dndDisabled={config.sortMode !== 'manual'}
-                    faviconVersion={faviconVersion}
-                    onEdit={onEditQuickLink}
-                    onDelete={onDeleteQuickLink}
-                  />
-                ))}
-              </SortableContext>
-            </DndContext>
+              {displayedQuickLinks.map((ql) => (
+                <SortableQuickLinkPill
+                  key={ql.id}
+                  ql={ql}
+                  linkTarget={linkTarget}
+                  dndDisabled={config.sortMode !== 'manual'}
+                  faviconVersion={faviconVersion}
+                  isBroken={Boolean(brokenUrls?.has(ql.url))}
+                  onEdit={onEditQuickLink}
+                  onDelete={onDeleteQuickLink}
+                />
+              ))}
+            </SortableContext>
             <button
               type="button"
               onClick={onAddQuickLink}

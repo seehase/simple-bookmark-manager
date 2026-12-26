@@ -145,6 +145,16 @@ function mockWorkspaceFetch(ws: WorkspacePayload) {
     if (url === '/api/favicon/refresh' && method === 'POST') {
       return new Response(JSON.stringify({ cleared: 2, cacheVersion: 12345 }), { status: 200 });
     }
+    if (url === '/api/tools/check-links' && method === 'POST') {
+      return new Response(
+        JSON.stringify({
+          brokenUrls: ['https://news.ycombinator.com'],
+          checkedCount: 2,
+          skippedCount: 1,
+        }),
+        { status: 200 },
+      );
+    }
     if (url === '/api/config' && method === 'PATCH') {
       const patch = JSON.parse(String(init?.body));
       ws.config = { ...ws.config, ...patch };
@@ -340,6 +350,10 @@ describe('WorkspaceView', () => {
 
     fireEvent.change(screen.getByLabelText(/^URL$/i), { target: { value: 'https://react.dev' } });
     fireEvent.change(screen.getByLabelText(/^Title$/i), { target: { value: 'React' } });
+    fireEvent.change(screen.getByLabelText(/^Tags/i), { target: { value: 'frontend, ui' } });
+    fireEvent.change(screen.getByLabelText(/^Notes/i), {
+      target: { value: 'Official React docs' },
+    });
     fireEvent.click(screen.getByRole('button', { name: 'Emoji' }));
     fireEvent.change(screen.getByPlaceholderText(/e\.g\./i), { target: { value: '⚛️' } });
     fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
@@ -361,6 +375,7 @@ describe('WorkspaceView', () => {
     await waitFor(() => expect(screen.getByText('React Docs')).toBeTruthy());
 
     // Open all links + collapse/expand list
+    fireEvent.click(screen.getByLabelText(/List actions for Dev/i));
     fireEvent.click(screen.getByLabelText(/Open all in Dev/i));
     fireEvent.click(screen.getByLabelText(/Collapse Dev/i));
     await waitFor(() => expect(screen.queryByText('MDN')).toBeNull());
@@ -382,11 +397,13 @@ describe('WorkspaceView', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
     await waitFor(() => expect(screen.getByText('Homelab')).toBeTruthy());
 
+    fireEvent.click(screen.getByLabelText(/List actions for Homelab/i));
     fireEvent.click(screen.getByLabelText(/Edit list Homelab/i));
     fireEvent.change(screen.getByLabelText(/List Title/i), { target: { value: 'NAS & Lab' } });
     fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
     await waitFor(() => expect(screen.getByText('NAS & Lab')).toBeTruthy());
 
+    fireEvent.click(screen.getByLabelText(/List actions for NAS & Lab/i));
     fireEvent.click(screen.getByLabelText(/Delete list NAS & Lab/i));
     fireEvent.click(screen.getByRole('button', { name: /Move to Trash/i }));
     await waitFor(() => expect(screen.getByText(/Deleted list "NAS & Lab"/i)).toBeTruthy());
@@ -432,6 +449,7 @@ describe('WorkspaceView', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
     await waitFor(() => expect(screen.getByRole('button', { name: 'Work' })).toBeTruthy());
 
+    fireEvent.click(screen.getByLabelText(/Board actions for Work/i));
     fireEvent.click(screen.getByLabelText(/Rename board Work/i));
     fireEvent.change(screen.getByLabelText(/Board Name/i), { target: { value: 'Work Ops' } });
     fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
@@ -439,7 +457,8 @@ describe('WorkspaceView', () => {
 
     // Switch back to Home, copy Dev list to Work Ops, then move News list to Work Ops & undo
     fireEvent.click(screen.getByRole('button', { name: 'Home' }));
-    await waitFor(() => expect(screen.getByLabelText(/Move or copy list Dev/i)).toBeTruthy());
+    await waitFor(() => expect(screen.getByLabelText(/List actions for Dev/i)).toBeTruthy());
+    fireEvent.click(screen.getByLabelText(/List actions for Dev/i));
     fireEvent.click(screen.getByLabelText(/Move or copy list Dev/i));
     fireEvent.click(screen.getByRole('button', { name: /Copy to Board/i }));
     fireEvent.change(screen.getByLabelText(/Target Board/i), {
@@ -455,6 +474,7 @@ describe('WorkspaceView', () => {
     await waitFor(() => expect(screen.getByText(/Copied "Dev" to "Work Ops"/i)).toBeTruthy());
     fireEvent.click(screen.getByRole('button', { name: /Undo/i }));
 
+    fireEvent.click(screen.getByLabelText(/List actions for News/i));
     fireEvent.click(screen.getByLabelText(/Move or copy list News/i));
     fireEvent.click(screen.getByRole('button', { name: /^Move List$/i }));
     await waitFor(() => expect(screen.getByText(/Moved "News" to "Work Ops"/i)).toBeTruthy());
@@ -462,7 +482,19 @@ describe('WorkspaceView', () => {
     await waitFor(() => expect(screen.getByText('News')).toBeTruthy());
 
     fireEvent.click(screen.getByRole('button', { name: 'Work Ops' }));
-    await waitFor(() => expect(screen.getByLabelText(/Delete board Work Ops/i)).toBeTruthy());
+    await waitFor(() => expect(screen.getByLabelText(/Board actions for Work Ops/i)).toBeTruthy());
+
+    // Cross-board search from Work Ops finds bookmarks on Home and switches to Home on click
+    const crossSearch = screen.getByLabelText(/Search bookmarks or web/i);
+    fireEvent.change(crossSearch, { target: { value: 'Hacker' } });
+    await waitFor(() => expect(screen.getByText(/Matches on other boards/i)).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: /Hacker News/i }));
+    await waitFor(() => expect(screen.getByText('News')).toBeTruthy());
+    fireEvent.click(screen.getByLabelText(/Clear search/i));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Work Ops' }));
+    await waitFor(() => expect(screen.getByLabelText(/Board actions for Work Ops/i)).toBeTruthy());
+    fireEvent.click(screen.getByLabelText(/Board actions for Work Ops/i));
     fireEvent.click(screen.getByLabelText(/Delete board Work Ops/i));
     fireEvent.click(screen.getByRole('button', { name: /Move to Trash/i }));
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Work Ops' })).toBeNull());
@@ -477,6 +509,7 @@ describe('WorkspaceView', () => {
     fireEvent.click(screen.getByLabelText(/Close Trash/i));
     await waitFor(() => expect(screen.getByRole('button', { name: 'Work Ops' })).toBeTruthy());
 
+    fireEvent.click(screen.getByLabelText(/Board actions for Work Ops/i));
     fireEvent.click(screen.getByLabelText(/Delete board Work Ops/i));
     fireEvent.click(screen.getByRole('button', { name: /Move to Trash/i }));
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Work Ops' })).toBeNull());
@@ -487,13 +520,14 @@ describe('WorkspaceView', () => {
     fireEvent.click(screen.getByLabelText(/Close Trash/i));
 
     // Single-board TransferListModal state (Copy only + Cancel)
+    fireEvent.click(screen.getByLabelText(/List actions for Dev/i));
     fireEvent.click(screen.getByLabelText(/Move or copy list Dev/i));
     expect(screen.getByText(/Create another board tab/i)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /^Cancel$/i }));
 
-    // Open Settings via User Menu, change Appearance & Preferences values, save
+    // Open Settings via simplified User Menu (single Settings item), change Appearance & Preferences, save
     fireEvent.click(screen.getByLabelText(/User menu/i));
-    fireEvent.click(screen.getByRole('menuitem', { name: /^Appearance$/i }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /^Settings$/i }));
     fireEvent.change(screen.getByLabelText(/^Theme$/i), { target: { value: 'dark' } });
     fireEvent.change(screen.getByLabelText(/Desktop Columns/i), { target: { value: '3' } });
     fireEvent.click(screen.getByLabelText(/List title font size Large/i));
@@ -509,9 +543,10 @@ describe('WorkspaceView', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
     await waitFor(() => expect(onThemeChange).toHaveBeenCalledWith('dark'));
 
-    // Open Import / Export directly from User Menu
+    // Open Settings -> Import / Export tab
     fireEvent.click(screen.getByLabelText(/User menu/i));
-    fireEvent.click(screen.getByRole('menuitem', { name: /Import \/ Export/i }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /^Settings$/i }));
+    fireEvent.click(screen.getByRole('tab', { name: /Import \/ Export/i }));
     expect(screen.getByText(/Export as HTML File/i)).toBeTruthy();
 
     // Switch to Invites tab, create & revoke an invite
@@ -529,6 +564,14 @@ describe('WorkspaceView', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Link$/i }));
     fireEvent.click(screen.getByLabelText(/Revoke invite new-in/i));
     fireEvent.click(screen.getByRole('button', { name: /^Close$/i }));
+
+    // Find Broken Links via User Menu -> marks broken link with strikethrough and clears cleanly
+    fireEvent.click(screen.getByLabelText(/User menu/i));
+    fireEvent.click(screen.getByRole('menuitem', { name: /Find Broken Links/i }));
+    await waitFor(() => expect(screen.getByText(/Found 1 broken link/i)).toBeTruthy());
+    expect(screen.getByText('Hacker News').className).toContain('line-through');
+    fireEvent.click(screen.getByRole('button', { name: /^Clear$/i }));
+    expect(screen.getByText('Hacker News').className).not.toContain('line-through');
 
     // Open About & Disclaimer modal via clickable SBM logo
     fireEvent.click(screen.getByLabelText(/About SBM/i));

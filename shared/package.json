@@ -1,6 +1,7 @@
 {
   "name": "@sbm/shared",
   "version": "0.3.0",
+  "license": "MIT",
   "private": true,
   "type": "module",
   "main": "./dist/index.js",
@@ -17,6 +18,6 @@
     "build": "tsc"
   },
   "dependencies": {
-    "zod": "^3.24.2"
+    "zod": "^4.6.7"
   }
 }
