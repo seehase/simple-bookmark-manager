@@ -125,7 +125,7 @@ export function LandingPage({ onAuthenticated, backendVersion }: LandingPageProp
             <div className="lg:col-span-7 space-y-6">
               <div className="inline-flex items-center gap-1.5 rounded-full border border-blue-200 dark:border-blue-900 bg-blue-50 dark:bg-blue-950/50 px-3 py-1 text-xs font-medium text-blue-700 dark:text-blue-300">
                 <Sparkles className="w-3.5 h-3.5" />
-                Open Source · Self-Hosted · Multi-Device Sync
+                100% Free · Open Source · No Ads · No Tracking · No Email Required
               </div>
 
               <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight leading-tight text-slate-900 dark:text-white">
@@ -134,8 +134,8 @@ export function LandingPage({ onAuthenticated, backendVersion }: LandingPageProp
 
               <p className="text-base sm:text-lg text-slate-600 dark:text-slate-300 leading-relaxed max-w-2xl">
                 Stop digging through nested browser folders. Arrange your daily links into
-                drag-and-drop lists, boards, and quick links—hosted privately on your own server
-                with zero tracking.
+                drag-and-drop lists, boards, and quick links—completely free, with no ads, no
+                tracking, and no email address required.
               </p>
 
               <div className="flex flex-wrap items-center gap-3">
@@ -160,10 +160,10 @@ export function LandingPage({ onAuthenticated, backendVersion }: LandingPageProp
 
               <ul className="grid grid-cols-2 sm:grid-cols-2 gap-2.5 pt-2 text-xs text-slate-600 dark:text-slate-400">
                 {[
-                  'Drag & drop lists, links & boards',
-                  'Works in Docker & Podman',
-                  'Invite-only or open accounts',
-                  'Try the sandbox — no sign-up required',
+                  '100% free & MIT open source',
+                  'No ads, no analytics, no tracking',
+                  'No email required — username only',
+                  'Try the live demo — no sign-up needed',
                 ].map((bullet) => (
                   <li key={bullet} className="flex items-center gap-1.5">
                     <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
@@ -255,6 +255,11 @@ export function LandingPage({ onAuthenticated, backendVersion }: LandingPageProp
           </div>
         </section>
       </main>
+
+      <footer className="border-t border-slate-200 dark:border-slate-800 bg-white/80 dark:bg-slate-900/80 py-4 px-4 text-center text-xs text-slate-500 dark:text-slate-400">
+        100% Free &amp; Open Source (MIT) · No Ads · No Tracking · No Email Required · Uses only
+        strictly necessary session &amp; CSRF cookies when signed in.
+      </footer>
 
       {docsOpen && <HelpDocsModal onClose={() => setDocsOpen(false)} />}
     </div>
