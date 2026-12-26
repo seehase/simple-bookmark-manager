@@ -300,6 +300,17 @@ export const toolsApi = {
       body: JSON.stringify({ dataBase64 }),
     });
   },
+  checkBrokenLinks(
+    urls: string[],
+  ): Promise<{ brokenUrls: string[]; checkedCount: number; skippedCount: number }> {
+    return apiFetch<{ brokenUrls: string[]; checkedCount: number; skippedCount: number }>(
+      '/api/tools/check-links',
+      {
+        method: 'POST',
+        body: JSON.stringify({ urls }),
+      },
+    );
+  },
 };
 
 export const trashApi = {

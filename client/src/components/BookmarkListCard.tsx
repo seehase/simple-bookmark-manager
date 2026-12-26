@@ -32,6 +32,7 @@ interface BookmarkListCardProps {
   dndDisabled?: boolean;
   itemDndDisabled?: boolean;
   faviconVersion?: number;
+  brokenUrls?: Set<string>;
   onToggleCollapse: () => void;
   onTransferList?: () => void;
   onEditList: () => void;
@@ -49,6 +50,7 @@ function SortableBookmarkRow({
   isHighlighted,
   dndDisabled,
   faviconVersion,
+  isBroken,
   onEditItem,
   onDeleteItem,
 }: {
@@ -59,6 +61,7 @@ function SortableBookmarkRow({
   isHighlighted: boolean;
   dndDisabled: boolean;
   faviconVersion: number;
+  isBroken: boolean;
   onEditItem: (item: BookmarkItem) => void;
   onDeleteItem: (item: BookmarkItem) => void;
 }) {
@@ -98,8 +101,18 @@ function SortableBookmarkRow({
         href={item.url}
         target={linkTarget}
         rel="noopener noreferrer"
-        title={item.url}
-        className="flex items-center gap-2 min-w-0 flex-1 text-slate-700 dark:text-slate-200 hover:text-blue-600 dark:hover:text-blue-400"
+        title={
+          isBroken
+            ? `[Broken link] ${item.url}${item.notes ? ` — ${item.notes}` : ''}`
+            : item.notes
+              ? `${item.url} — ${item.notes}`
+              : item.url
+        }
+        className={`flex items-center gap-2 min-w-0 flex-1 ${
+          isBroken
+            ? 'text-red-500/80 dark:text-red-400/80 hover:text-red-600'
+            : 'text-slate-700 dark:text-slate-200 hover:text-blue-600 dark:hover:text-blue-400'
+        }`}
       >
         <ItemIcon
           icon={item.icon}
@@ -108,7 +121,21 @@ function SortableBookmarkRow({
           size={16}
           cacheVersion={faviconVersion}
         />
-        <span className="truncate">{item.title}</span>
+        <span className="min-w-0 flex-1 flex items-center gap-1.5">
+          <span className={`truncate ${isBroken ? 'line-through' : ''}`}>{item.title}</span>
+          {item.tags && item.tags.length > 0 && (
+            <span className="hidden sm:inline-flex items-center gap-1 shrink-0">
+              {item.tags.slice(0, 2).map((tag) => (
+                <span
+                  key={tag}
+                  className="px-1.5 py-0.2 rounded bg-slate-100 dark:bg-slate-800 text-[10px] text-slate-500 dark:text-slate-400"
+                >
+                  #{tag}
+                </span>
+              ))}
+            </span>
+          )}
+        </span>
       </a>
       <span className="hidden group-hover/item:inline-flex items-center gap-0.5 shrink-0">
         <button
@@ -144,6 +171,7 @@ export function BookmarkListCard({
   dndDisabled = false,
   itemDndDisabled = false,
   faviconVersion = 0,
+  brokenUrls,
   onToggleCollapse,
   onTransferList,
   onEditList,
@@ -299,6 +327,7 @@ export function BookmarkListCard({
                   isHighlighted={highlightedItemId === item.id}
                   dndDisabled={dndDisabled || itemDndDisabled}
                   faviconVersion={faviconVersion}
+                  isBroken={Boolean(brokenUrls?.has(item.url))}
                   onEditItem={onEditItem}
                   onDeleteItem={onDeleteItem}
                 />

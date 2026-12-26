@@ -15,6 +15,7 @@ import { createRequireAuth, type AuthenticatedRequest } from '../auth/middleware
 import type { UserStorageService } from '../storage/userStorage.js';
 import {
   SsrfError,
+  assertPublicHostname,
   detectImageContentType,
   extractHtmlTitle,
   safeFetchBytes,
@@ -33,6 +34,61 @@ const importBodySchema = z.object({
   format: z.enum(['json', 'html']),
   content: z.string().min(1).max(5_000_000),
 });
+
+const checkLinksSchema = z.object({
+  urls: z.array(z.string().trim().min(1).max(2048)).min(1).max(150),
+});
+
+async function checkSinglePublicUrl(rawUrl: string): Promise<'ok' | 'broken' | 'skipped'> {
+  if (!isSafeHttpUrl(rawUrl)) return 'skipped';
+  let currentUrl = rawUrl;
+
+  for (let hop = 0; hop <= 3; hop += 1) {
+    if (!isSafeHttpUrl(currentUrl)) return 'skipped';
+    const parsed = new URL(currentUrl);
+    try {
+      await assertPublicHostname(parsed.hostname);
+    } catch {
+      // Never probe private/local/VPN hosts; skip so intranet bookmarks aren't marked broken
+      return 'skipped';
+    }
+
+    const probe = async (method: 'HEAD' | 'GET') => {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 3500);
+      try {
+        return await fetch(currentUrl, {
+          method,
+          redirect: 'manual',
+          signal: controller.signal,
+          headers: { 'User-Agent': 'SBM-Bookmark-Manager/0.3' },
+        });
+      } finally {
+        clearTimeout(timer);
+      }
+    };
+
+    try {
+      let res = await probe('HEAD');
+      if (res.status === 405 || res.status === 403 || res.status === 501) {
+        res = await probe('GET');
+      }
+      if (res.body) {
+        await res.body.cancel().catch(() => {});
+      }
+      if (res.status >= 300 && res.status < 400) {
+        const loc = res.headers.get('location');
+        if (!loc || hop === 3) return 'ok';
+        currentUrl = new URL(loc, currentUrl).toString();
+        continue;
+      }
+      return res.status >= 400 ? 'broken' : 'ok';
+    } catch {
+      return 'broken';
+    }
+  }
+  return 'ok';
+}
 
 const IMPORT_COLORS = ['#3b82f6', '#10b981', '#8b5cf6', '#f59e0b', '#ef4444', '#06b6d4', '#ec4899'];
 
@@ -382,6 +438,38 @@ export function createToolsRouter(
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Cache-Control', 'private, max-age=604800, immutable');
     res.send(icon.buffer);
+  });
+
+  // POST /api/tools/check-links — SSRF-safe broken link scanner (skips private/LAN/VPN hosts)
+  router.post('/tools/check-links', async (req: AuthenticatedRequest, res: Response) => {
+    const parsed = checkLinksSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Provide between 1 and 150 URLs to check' });
+      return;
+    }
+
+    const uniqueUrls = Array.from(new Set(parsed.data.urls));
+    const brokenUrls: string[] = [];
+    let checkedCount = 0;
+    let skippedCount = 0;
+
+    const CONCURRENCY = 6;
+    for (let i = 0; i < uniqueUrls.length; i += CONCURRENCY) {
+      const batch = uniqueUrls.slice(i, i + CONCURRENCY);
+      const results = await Promise.all(
+        batch.map(async (u) => ({ url: u, status: await checkSinglePublicUrl(u) })),
+      );
+      for (const r of results) {
+        if (r.status === 'skipped') {
+          skippedCount += 1;
+        } else {
+          checkedCount += 1;
+          if (r.status === 'broken') brokenUrls.push(r.url);
+        }
+      }
+    }
+
+    res.json({ brokenUrls, checkedCount, skippedCount });
   });
 
   // GET /api/metadata?url=https://example.com

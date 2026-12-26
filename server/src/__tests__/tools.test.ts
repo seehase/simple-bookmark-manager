@@ -58,6 +58,19 @@ describe('Tools API (Favicon SSRF, Metadata, Import/Export)', () => {
     const refreshRes = await agent.post('/api/favicon/refresh').set('X-CSRF-Token', csrf);
     expect(refreshRes.status).toBe(200);
     expect(typeof refreshRes.body.cacheVersion).toBe('number');
+
+    // Broken link checker skips private/local URLs (SSRF-safe) and rejects empty payloads
+    expect(
+      (await agent.post('/api/tools/check-links').set('X-CSRF-Token', csrf).send({ urls: [] }))
+        .status,
+    ).toBe(400);
+    const checkRes = await agent
+      .post('/api/tools/check-links')
+      .set('X-CSRF-Token', csrf)
+      .send({ urls: ['http://127.0.0.1:3333', 'http://192.168.0.10', 'http://localhost'] });
+    expect(checkRes.status).toBe(200);
+    expect(checkRes.body.brokenUrls).toEqual([]);
+    expect(checkRes.body.skippedCount).toBe(3);
   });
 
   it('supports per-user custom icon upload with magic-byte validation, isolation, and SSRF-safe icon URL proxy', async () => {

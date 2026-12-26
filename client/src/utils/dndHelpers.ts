@@ -7,8 +7,12 @@ export type ParsedDndId =
   | { kind: 'list'; listId: string }
   | { kind: 'col'; colIndex: number }
   | { kind: 'ql'; quickLinkId: string }
+  | { kind: 'ql-dropzone' }
+  | { kind: 'board'; boardId: string }
   | { kind: 'trash'; entryType: 'bookmark' | 'list'; entryId: string }
   | { kind: 'unknown' };
+
+export const QL_DROPZONE_DND_ID = 'ql-dropzone';
 
 export function makeItemDndId(listId: string, itemId: string): string {
   return `item:${listId}:${itemId}`;
@@ -43,6 +47,10 @@ export function parseDndId(raw: string): ParsedDndId {
     if (Number.isInteger(colIndex) && colIndex >= 0) {
       return { kind: 'col', colIndex };
     }
+  } else if (raw === QL_DROPZONE_DND_ID) {
+    return { kind: 'ql-dropzone' };
+  } else if (raw.startsWith('board:')) {
+    return { kind: 'board', boardId: raw.slice(6) };
   } else if (raw.startsWith('ql:')) {
     return { kind: 'ql', quickLinkId: raw.slice(3) };
   } else if (raw.startsWith('trash:')) {
@@ -231,6 +239,20 @@ export const sbmCollisionDetection: CollisionDetection = (args) => {
   const activeRaw = String(args.active.id);
   const activeParsed = parseDndId(activeRaw);
 
+  if (activeParsed.kind === 'board') {
+    const validContainers = args.droppableContainers.filter(
+      (container) => parseDndId(String(container.id)).kind === 'board',
+    );
+    return closestCenter({ ...args, droppableContainers: validContainers });
+  }
+
+  if (activeParsed.kind === 'ql') {
+    const validContainers = args.droppableContainers.filter(
+      (container) => parseDndId(String(container.id)).kind === 'ql',
+    );
+    return closestCenter({ ...args, droppableContainers: validContainers });
+  }
+
   if (
     activeParsed.kind === 'list' ||
     (activeParsed.kind === 'trash' && activeParsed.entryType === 'list')
@@ -239,12 +261,18 @@ export const sbmCollisionDetection: CollisionDetection = (args) => {
       const id = String(container.id);
       if (id === activeRaw) return false;
       const parsed = parseDndId(id);
-      return parsed.kind === 'list' || parsed.kind === 'col';
+      return (
+        parsed.kind === 'list' ||
+        parsed.kind === 'col' ||
+        (activeParsed.kind === 'list' && parsed.kind === 'board')
+      );
     });
 
     const filteredArgs = { ...args, droppableContainers: validContainers };
     const pointerHits = pointerWithin(filteredArgs);
     if (pointerHits.length > 0) {
+      const boardHits = pointerHits.filter((c) => parseDndId(String(c.id)).kind === 'board');
+      if (boardHits.length > 0) return boardHits;
       const listHits = pointerHits.filter((c) => parseDndId(String(c.id)).kind === 'list');
       if (listHits.length > 0) return listHits;
       return pointerHits;
@@ -259,12 +287,21 @@ export const sbmCollisionDetection: CollisionDetection = (args) => {
   ) {
     const validContainers = args.droppableContainers.filter((container) => {
       const parsed = parseDndId(String(container.id));
-      return parsed.kind === 'item' || parsed.kind === 'list';
+      return (
+        parsed.kind === 'item' ||
+        parsed.kind === 'list' ||
+        (activeParsed.kind === 'item' && (parsed.kind === 'ql-dropzone' || parsed.kind === 'ql'))
+      );
     });
 
     const filteredArgs = { ...args, droppableContainers: validContainers };
     const pointerHits = pointerWithin(filteredArgs);
     if (pointerHits.length > 0) {
+      const qlHits = pointerHits.filter((c) => {
+        const k = parseDndId(String(c.id)).kind;
+        return k === 'ql-dropzone' || k === 'ql';
+      });
+      if (qlHits.length > 0) return qlHits;
       const itemHits = pointerHits.filter((c) => parseDndId(String(c.id)).kind === 'item');
       if (itemHits.length > 0) return itemHits;
       return pointerHits;

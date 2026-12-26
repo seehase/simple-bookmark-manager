@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { BookmarkList, QuickLink } from '@sbm/shared';
 import {
+  QL_DROPZONE_DND_ID,
   computeBoardReorder,
   computeItemMove,
   computeListMove,
@@ -237,5 +238,32 @@ describe('dndHelpers', () => {
       pointerCoordinates: { x: 500, y: 450 },
     } as never);
     expect(trashListHits[0]?.id).toBe(makeColDndId(2));
+
+    // Dragging a bookmark onto the Quick Links dropzone resolves to ql-dropzone
+    const pinQlHits = sbmCollisionDetection({
+      active: { id: makeItemDndId('l1', 'i1') },
+      collisionRect: { left: 10, top: 10, width: 100, height: 20, right: 110, bottom: 30 },
+      droppableRects: new Map([
+        [QL_DROPZONE_DND_ID, { left: 0, top: 0, width: 800, height: 40, right: 800, bottom: 40 }],
+      ]),
+      droppableContainers: [{ id: QL_DROPZONE_DND_ID, data: { current: {} } }],
+      pointerCoordinates: { x: 50, y: 20 },
+    } as never);
+    expect(pinQlHits[0]?.id).toBe(QL_DROPZONE_DND_ID);
+
+    // Dragging a list onto a Board Tab resolves to board:<id>
+    const listToBoardHits = sbmCollisionDetection({
+      active: { id: makeListDndId('l1') },
+      collisionRect: { left: 100, top: 10, width: 80, height: 25, right: 180, bottom: 35 },
+      droppableRects: new Map([
+        [
+          makeBoardDndId('b2'),
+          { left: 90, top: 5, width: 100, height: 30, right: 190, bottom: 35 },
+        ],
+      ]),
+      droppableContainers: [{ id: makeBoardDndId('b2'), data: { current: {} } }],
+      pointerCoordinates: { x: 120, y: 20 },
+    } as never);
+    expect(listToBoardHits[0]?.id).toBe(makeBoardDndId('b2'));
   });
 });

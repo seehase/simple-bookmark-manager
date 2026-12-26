@@ -1,41 +1,26 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type RefObject } from 'react';
-import {
-  DndContext,
-  PointerSensor,
-  closestCenter,
-  useSensor,
-  useSensors,
-  type DragEndEvent,
-} from '@dnd-kit/core';
+import { useDroppable } from '@dnd-kit/core';
 import { SortableContext, horizontalListSortingStrategy, useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import {
   Bookmark,
   ChevronDown,
-  Download,
   Info,
-  KeyRound,
+  Link2Off,
   LogOut,
   Moon,
-  Palette,
   Pencil,
   Plus,
   RefreshCw,
   Search,
   Settings,
-  SlidersHorizontal,
   Sun,
   Trash2,
   User,
   X,
 } from 'lucide-react';
 import type { Board, QuickLink, UserConfig } from '@sbm/shared';
-import {
-  computeBoardReorder,
-  computeQuickLinkReorder,
-  makeBoardDndId,
-  makeQuickLinkDndId,
-} from '../utils/dndHelpers';
+import { QL_DROPZONE_DND_ID, makeBoardDndId, makeQuickLinkDndId } from '../utils/dndHelpers';
 import { ItemIcon } from './ItemIcon';
 import type { SettingsTab } from './Modals';
 
@@ -52,21 +37,23 @@ interface TopBarProps {
   onAddBoard: () => void;
   onRenameBoard: (board: Board) => void;
   onDeleteBoard: (board: Board) => void;
-  onReorderBoards: (nextBoards: Board[]) => void;
   onAddQuickLink: () => void;
   onEditQuickLink: (ql: QuickLink) => void;
   onDeleteQuickLink: (ql: QuickLink) => void;
-  onReorderQuickLinks: (nextQuickLinks: QuickLink[]) => void;
   onAddList: () => void;
   onToggleTheme: () => void;
   onOpenSettings: (tab?: SettingsTab) => void;
   onOpenTrash: () => void;
   trashCount?: number;
   trashOpen?: boolean;
+  onFindBrokenLinks: () => void;
+  checkingBrokenLinks?: boolean;
   onRefreshIconCache: () => void;
   onOpenAbout: () => void;
   onLogout: () => void;
   faviconVersion?: number;
+  isDraggingBookmark?: boolean;
+  brokenUrls?: Set<string>;
 }
 
 function SortableBoardTab({
@@ -84,9 +71,10 @@ function SortableBoardTab({
   onRename: () => void;
   onDelete: () => void;
 }) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
-    id: makeBoardDndId(board.id),
-  });
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging, isOver } =
+    useSortable({
+      id: makeBoardDndId(board.id),
+    });
 
   const style = {
     transform: CSS.Transform.toString(transform),
@@ -99,9 +87,11 @@ function SortableBoardTab({
       ref={setNodeRef}
       style={style}
       className={`group inline-flex items-center rounded-lg text-xs font-medium transition-colors shrink-0 ${
-        isActive
-          ? 'bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800'
-          : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 border border-transparent'
+        isOver && !isActive
+          ? 'ring-2 ring-blue-500 bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-400'
+          : isActive
+            ? 'bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800'
+            : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 border border-transparent'
       }`}
     >
       <button
@@ -145,6 +135,7 @@ function SortableQuickLinkPill({
   linkTarget,
   dndDisabled,
   faviconVersion,
+  isBroken = false,
   onEdit,
   onDelete,
 }: {
@@ -152,6 +143,7 @@ function SortableQuickLinkPill({
   linkTarget: '_blank' | '_self';
   dndDisabled: boolean;
   faviconVersion: number;
+  isBroken?: boolean;
   onEdit: (ql: QuickLink) => void;
   onDelete: (ql: QuickLink) => void;
 }) {
@@ -180,7 +172,12 @@ function SortableQuickLinkPill({
         href={ql.url}
         target={linkTarget}
         rel="noopener noreferrer"
-        className="inline-flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-200 hover:text-blue-600 dark:hover:text-blue-400"
+        title={isBroken ? `[Broken link] ${ql.url}` : ql.url}
+        className={`inline-flex items-center gap-1.5 font-medium ${
+          isBroken
+            ? 'text-red-500/80 dark:text-red-400/80 line-through'
+            : 'text-slate-700 dark:text-slate-200 hover:text-blue-600 dark:hover:text-blue-400'
+        }`}
       >
         <ItemIcon
           icon={ql.icon}
@@ -228,26 +225,30 @@ export function TopBar({
   onAddBoard,
   onRenameBoard,
   onDeleteBoard,
-  onReorderBoards,
   onAddQuickLink,
   onEditQuickLink,
   onDeleteQuickLink,
-  onReorderQuickLinks,
   onAddList,
   onToggleTheme,
   onOpenSettings,
   onOpenTrash,
   trashCount = 0,
   trashOpen = false,
+  onFindBrokenLinks,
+  checkingBrokenLinks = false,
   onRefreshIconCache,
   onOpenAbout,
   onLogout,
   faviconVersion = 0,
+  isDraggingBookmark = false,
+  brokenUrls,
 }: TopBarProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
   const linkTarget = config.openLinksInNewTab ? '_blank' : '_self';
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
+  const { setNodeRef: setQlDropRef, isOver: isOverQlZone } = useDroppable({
+    id: QL_DROPZONE_DND_ID,
+  });
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -275,30 +276,6 @@ export function TopBar({
     onSearchSubmit();
   }
 
-  function handleBoardDragEnd(event: DragEndEvent) {
-    if (!event.over) return;
-    const reordered = computeBoardReorder(
-      config.boards,
-      String(event.active.id),
-      String(event.over.id),
-    );
-    if (reordered) {
-      onReorderBoards(reordered);
-    }
-  }
-
-  function handleQuickLinkDragEnd(event: DragEndEvent) {
-    if (!event.over || config.sortMode !== 'manual') return;
-    const reordered = computeQuickLinkReorder(
-      config.quickLinks,
-      String(event.active.id),
-      String(event.over.id),
-    );
-    if (reordered) {
-      onReorderQuickLinks(reordered);
-    }
-  }
-
   return (
     <header className="sticky top-0 z-30 border-b border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md">
       {/* Row 1: Brand + Board Tabs + Search + Actions + User Menu */}
@@ -316,30 +293,24 @@ export function TopBar({
           <span className="font-bold tracking-tight text-sm hidden sm:inline">SBM</span>
         </button>
 
-        {/* Board Tabs (drag-and-drop reorderable) */}
+        {/* Board Tabs (drag-and-drop reorderable & drop target for moving lists) */}
         <nav aria-label="Boards" className="flex items-center gap-1 overflow-x-auto">
-          <DndContext
-            sensors={sensors}
-            collisionDetection={closestCenter}
-            onDragEnd={handleBoardDragEnd}
+          <SortableContext
+            items={config.boards.map((b) => makeBoardDndId(b.id))}
+            strategy={horizontalListSortingStrategy}
           >
-            <SortableContext
-              items={config.boards.map((b) => makeBoardDndId(b.id))}
-              strategy={horizontalListSortingStrategy}
-            >
-              {config.boards.map((board) => (
-                <SortableBoardTab
-                  key={board.id}
-                  board={board}
-                  isActive={board.id === activeBoard.id}
-                  canDelete={config.boards.length > 1}
-                  onSelect={() => onSelectBoard(board.id)}
-                  onRename={() => onRenameBoard(board)}
-                  onDelete={() => onDeleteBoard(board)}
-                />
-              ))}
-            </SortableContext>
-          </DndContext>
+            {config.boards.map((board) => (
+              <SortableBoardTab
+                key={board.id}
+                board={board}
+                isActive={board.id === activeBoard.id}
+                canDelete={config.boards.length > 1}
+                onSelect={() => onSelectBoard(board.id)}
+                onRename={() => onRenameBoard(board)}
+                onDelete={() => onDeleteBoard(board)}
+              />
+            ))}
+          </SortableContext>
           <button
             type="button"
             aria-label="New board"
@@ -448,68 +419,21 @@ export function TopBar({
                   }}
                   className="w-full flex items-center gap-2 px-3 py-2 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
                 >
-                  <Palette className="w-3.5 h-3.5 text-slate-400" />
-                  Appearance
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    onOpenSettings('preferences');
-                  }}
-                  className="w-full flex items-center gap-2 px-3 py-2 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-                >
-                  <SlidersHorizontal className="w-3.5 h-3.5 text-slate-400" />
-                  Preferences
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    onOpenSettings('import-export');
-                  }}
-                  className="w-full flex items-center gap-2 px-3 py-2 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-                >
-                  <Download className="w-3.5 h-3.5 text-slate-400" />
-                  Import / Export
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    onOpenSettings('invites');
-                  }}
-                  className="w-full flex items-center gap-2 px-3 py-2 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-                >
-                  <KeyRound className="w-3.5 h-3.5 text-slate-400" />
-                  Invite Users
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    onOpenSettings('appearance');
-                  }}
-                  className="w-full flex items-center gap-2 px-3 py-2 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-                >
                   <Settings className="w-3.5 h-3.5 text-slate-400" />
                   Settings
                 </button>
                 <button
                   type="button"
                   role="menuitem"
+                  disabled={checkingBrokenLinks}
                   onClick={() => {
                     setMenuOpen(false);
-                    onOpenTrash();
+                    onFindBrokenLinks();
                   }}
-                  className="w-full flex items-center gap-2 px-3 py-2 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                  className="w-full flex items-center gap-2 px-3 py-2 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50 cursor-pointer"
                 >
-                  <Trash2 className="w-3.5 h-3.5 text-slate-400" />
-                  Trash
+                  <Link2Off className="w-3.5 h-3.5 text-slate-400" />
+                  {checkingBrokenLinks ? 'Checking Links...' : 'Find Broken Links'}
                 </button>
                 {isAdmin && (
                   <button
@@ -556,35 +480,39 @@ export function TopBar({
         </div>
       </div>
 
-      {/* Row 2: Draggable Quick-Links Strip (toggleable via Appearance settings) */}
+      {/* Row 2: Draggable Quick-Links Strip (also droppable to pin bookmarks!) */}
       {config.showQuickLinks && (
-        <div className="border-t border-slate-100 dark:border-slate-800/80 bg-slate-50/70 dark:bg-slate-950/40">
+        <div
+          ref={setQlDropRef}
+          className={`border-t border-slate-100 dark:border-slate-800/80 transition-colors ${
+            isOverQlZone && isDraggingBookmark
+              ? 'bg-blue-50 dark:bg-blue-950/50 ring-2 ring-inset ring-blue-500'
+              : isDraggingBookmark
+                ? 'bg-blue-50/40 dark:bg-blue-950/20'
+                : 'bg-slate-50/70 dark:bg-slate-950/40'
+          }`}
+        >
           <div className="max-w-[1600px] mx-auto px-4 py-1.5 flex items-center gap-2 overflow-x-auto">
             <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 shrink-0">
-              Quick Links
+              {isDraggingBookmark ? 'Drop to pin' : 'Quick Links'}
             </span>
-            <DndContext
-              sensors={sensors}
-              collisionDetection={closestCenter}
-              onDragEnd={handleQuickLinkDragEnd}
+            <SortableContext
+              items={displayedQuickLinks.map((ql) => makeQuickLinkDndId(ql.id))}
+              strategy={horizontalListSortingStrategy}
             >
-              <SortableContext
-                items={displayedQuickLinks.map((ql) => makeQuickLinkDndId(ql.id))}
-                strategy={horizontalListSortingStrategy}
-              >
-                {displayedQuickLinks.map((ql) => (
-                  <SortableQuickLinkPill
-                    key={ql.id}
-                    ql={ql}
-                    linkTarget={linkTarget}
-                    dndDisabled={config.sortMode !== 'manual'}
-                    faviconVersion={faviconVersion}
-                    onEdit={onEditQuickLink}
-                    onDelete={onDeleteQuickLink}
-                  />
-                ))}
-              </SortableContext>
-            </DndContext>
+              {displayedQuickLinks.map((ql) => (
+                <SortableQuickLinkPill
+                  key={ql.id}
+                  ql={ql}
+                  linkTarget={linkTarget}
+                  dndDisabled={config.sortMode !== 'manual'}
+                  faviconVersion={faviconVersion}
+                  isBroken={Boolean(brokenUrls?.has(ql.url))}
+                  onEdit={onEditQuickLink}
+                  onDelete={onDeleteQuickLink}
+                />
+              ))}
+            </SortableContext>
             <button
               type="button"
               onClick={onAddQuickLink}

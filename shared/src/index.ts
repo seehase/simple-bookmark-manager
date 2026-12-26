@@ -70,19 +70,19 @@ export const iconConfigSchema = z
       !ALLOWED_LUCIDE_ICONS.includes(val.value as AllowedLucideIcon)
     ) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         message: 'Unsupported lucide icon name',
       });
     }
     if (val.type === 'url' && val.value && !isSafeHttpUrl(val.value)) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         message: 'Icon URL must start with http:// or https://',
       });
     }
     if (val.type === 'upload' && val.value && !UUID_REGEX.test(val.value)) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         message: 'Invalid uploaded icon ID',
       });
     }
@@ -95,6 +95,8 @@ export const bookmarkItemSchema = z.object({
   title: z.string().trim().min(1, 'Title is required').max(120),
   url: safeHttpUrlSchema,
   icon: iconConfigSchema.default({ type: 'auto', value: '' }),
+  notes: z.string().trim().max(300).optional(),
+  tags: z.array(z.string().trim().min(1).max(30)).max(10).optional(),
 });
 
 export type BookmarkItem = z.infer<typeof bookmarkItemSchema>;

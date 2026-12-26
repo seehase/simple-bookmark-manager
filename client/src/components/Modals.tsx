@@ -208,6 +208,8 @@ export function BookmarkModal({
   initialTitle = '',
   initialUrl = '',
   initialIcon = { type: 'auto', value: '' },
+  initialNotes = '',
+  initialTags = [],
   onFetchTitle,
   onSave,
   onClose,
@@ -216,13 +218,23 @@ export function BookmarkModal({
   initialTitle?: string;
   initialUrl?: string;
   initialIcon?: IconConfig;
+  initialNotes?: string;
+  initialTags?: string[];
   onFetchTitle?: (url: string) => Promise<string | null>;
-  onSave: (data: { title: string; url: string; icon: IconConfig }) => void;
+  onSave: (data: {
+    title: string;
+    url: string;
+    icon: IconConfig;
+    notes?: string;
+    tags?: string[];
+  }) => void;
   onClose: () => void;
 }) {
   const [title, setTitle] = useState(initialTitle);
   const [url, setUrl] = useState(initialUrl);
   const [icon, setIcon] = useState<IconConfig>(initialIcon);
+  const [notes, setNotes] = useState(initialNotes);
+  const [tagsInput, setTagsInput] = useState(initialTags.join(', '));
   const [fetching, setFetching] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -234,7 +246,23 @@ export function BookmarkModal({
       return;
     }
     const finalTitle = title.trim() || new URL(trimmedUrl).hostname;
-    onSave({ title: finalTitle, url: trimmedUrl, icon });
+    const trimmedNotes = notes.trim();
+    const parsedTags = Array.from(
+      new Set(
+        tagsInput
+          .split(',')
+          .map((t) => t.trim())
+          .filter(Boolean)
+          .map((t) => t.slice(0, 30)),
+      ),
+    ).slice(0, 10);
+    onSave({
+      title: finalTitle,
+      url: trimmedUrl,
+      icon,
+      notes: trimmedNotes || undefined,
+      tags: parsedTags.length > 0 ? parsedTags : undefined,
+    });
   }
 
   async function handleFetchTitle() {
@@ -304,6 +332,41 @@ export function BookmarkModal({
         </div>
 
         <IconPickerFields icon={icon} onChange={setIcon} />
+
+        <div>
+          <label
+            htmlFor="bm-tags"
+            className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1"
+          >
+            Tags <span className="text-slate-400 font-normal">(optional, comma-separated)</span>
+          </label>
+          <input
+            id="bm-tags"
+            type="text"
+            value={tagsInput}
+            onChange={(e) => setTagsInput(e.target.value)}
+            placeholder="work, docs, homelab"
+            className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-1.5 text-sm"
+          />
+        </div>
+
+        <div>
+          <label
+            htmlFor="bm-notes"
+            className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1"
+          >
+            Notes <span className="text-slate-400 font-normal">(optional)</span>
+          </label>
+          <input
+            id="bm-notes"
+            type="text"
+            maxLength={300}
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            placeholder="Short description or reminder"
+            className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-1.5 text-sm"
+          />
+        </div>
 
         {error && (
           <p role="alert" className="text-xs text-red-600 dark:text-red-400">

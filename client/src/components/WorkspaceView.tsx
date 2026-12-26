@@ -30,8 +30,10 @@ import {
 } from '@sbm/shared';
 import { toolsApi, trashApi, workspaceApi } from '../api/client';
 import {
+  computeBoardReorder,
   computeItemMove,
   computeListMove,
+  computeQuickLinkReorder,
   makeColDndId,
   makeListDndId,
   parseDndId,
@@ -150,6 +152,9 @@ export function WorkspaceView({
   const [trashItems, setTrashItems] = useState<TrashEntry[]>([]);
   const [trashLoading, setTrashLoading] = useState(false);
   const [trashBusyId, setTrashBusyId] = useState<string | null>(null);
+  const [brokenUrls, setBrokenUrls] = useState<Set<string>>(() => new Set());
+  const [brokenCheckStatus, setBrokenCheckStatus] = useState<string | null>(null);
+  const [checkingBrokenLinks, setCheckingBrokenLinks] = useState(false);
   const [undoAction, setUndoAction] = useState<UndoAction | null>(null);
   const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
@@ -254,6 +259,8 @@ export function WorkspaceView({
           if (
             item.title.toLowerCase().includes(normalizedQuery) ||
             item.url.toLowerCase().includes(normalizedQuery) ||
+            (item.notes?.toLowerCase().includes(normalizedQuery) ?? false) ||
+            (item.tags?.some((t) => t.toLowerCase().includes(normalizedQuery)) ?? false) ||
             list.title.toLowerCase().includes(normalizedQuery)
           ) {
             results.push(item);
@@ -262,6 +269,33 @@ export function WorkspaceView({
       }
     }
     return results;
+  }, [workspace, activeBoard, normalizedQuery]);
+
+  // Cross-board search matches on OTHER boards
+  const otherBoardMatches = useMemo(() => {
+    if (!workspace || !activeBoard || !normalizedQuery) return [];
+    const matches: { board: Board; listTitle: string; item: BookmarkItem }[] = [];
+    for (const board of workspace.config.boards) {
+      if (board.id === activeBoard.id) continue;
+      for (const col of board.columns) {
+        for (const listId of col) {
+          const list = workspace.lists[listId];
+          if (!list) continue;
+          for (const item of list.items) {
+            if (
+              item.title.toLowerCase().includes(normalizedQuery) ||
+              item.url.toLowerCase().includes(normalizedQuery) ||
+              (item.notes?.toLowerCase().includes(normalizedQuery) ?? false) ||
+              (item.tags?.some((t) => t.toLowerCase().includes(normalizedQuery)) ?? false) ||
+              list.title.toLowerCase().includes(normalizedQuery)
+            ) {
+              matches.push({ board, listTitle: list.title, item });
+            }
+          }
+        }
+      }
+    }
+    return matches.slice(0, 24);
   }, [workspace, activeBoard, normalizedQuery]);
 
   const highlightedItem =
@@ -343,6 +377,38 @@ export function WorkspaceView({
       setFaviconVersion(res.cacheVersion);
     } catch {
       setFaviconVersion(Date.now());
+    }
+  }
+
+  async function handleFindBrokenLinks() {
+    if (!workspace || !activeBoard || checkingBrokenLinks) return;
+    const urls = new Set<string>();
+    for (const ql of workspace.config.quickLinks) urls.add(ql.url);
+    for (const listId of activeBoard.columns.flat()) {
+      const list = workspace.lists[listId];
+      if (!list) continue;
+      for (const item of list.items) urls.add(item.url);
+    }
+    const urlList = Array.from(urls).slice(0, 150);
+    if (urlList.length === 0) {
+      setBrokenCheckStatus('No links on this board to check.');
+      return;
+    }
+
+    setCheckingBrokenLinks(true);
+    setBrokenCheckStatus('Checking links on current board...');
+    try {
+      const res = await toolsApi.checkBrokenLinks(urlList);
+      setBrokenUrls(new Set(res.brokenUrls));
+      setBrokenCheckStatus(
+        res.brokenUrls.length === 0
+          ? `Checked ${res.checkedCount} links — no broken links found${res.skippedCount > 0 ? ` (${res.skippedCount} local/private skipped)` : ''}.`
+          : `Found ${res.brokenUrls.length} broken link${res.brokenUrls.length === 1 ? '' : 's'} (marked with strikethrough) out of ${res.checkedCount} checked.`,
+      );
+    } catch {
+      setBrokenCheckStatus('Failed to check broken links.');
+    } finally {
+      setCheckingBrokenLinks(false);
     }
   }
 
@@ -438,7 +504,13 @@ export function WorkspaceView({
     });
   }
 
-  async function handleSaveItem(data: { title: string; url: string; icon: IconConfig }) {
+  async function handleSaveItem(data: {
+    title: string;
+    url: string;
+    icon: IconConfig;
+    notes?: string;
+    tags?: string[];
+  }) {
     if (!workspace) return;
     if (modal.kind === 'add-item') {
       const target = workspace.lists[modal.listId];
@@ -596,8 +668,58 @@ export function WorkspaceView({
     if (activeRaw === overRaw) return;
 
     const parsedActive = parseDndId(activeRaw);
+    const parsedOver = parseDndId(overRaw);
+
+    if (parsedActive.kind === 'board') {
+      const reordered = computeBoardReorder(workspace.config.boards, activeRaw, overRaw);
+      if (reordered) {
+        setWorkspace((prev) =>
+          prev ? { ...prev, config: { ...prev.config, boards: reordered } } : prev,
+        );
+        void handleUpdateConfig({ boards: reordered });
+      }
+      return;
+    }
+
+    if (parsedActive.kind === 'ql') {
+      if (workspace.config.sortMode !== 'manual') return;
+      const reordered = computeQuickLinkReorder(workspace.config.quickLinks, activeRaw, overRaw);
+      if (reordered) {
+        setWorkspace((prev) =>
+          prev ? { ...prev, config: { ...prev.config, quickLinks: reordered } } : prev,
+        );
+        void handleUpdateConfig({ quickLinks: reordered });
+      }
+      return;
+    }
 
     if (parsedActive.kind === 'list') {
+      // Drop list onto another board tab -> move list directly to that board
+      if (parsedOver.kind === 'board' && parsedOver.boardId !== activeBoard.id) {
+        const list = workspace.lists[parsedActive.listId];
+        const targetBoard = workspace.config.boards.find((b) => b.id === parsedOver.boardId);
+        if (!list || !targetBoard) return;
+        const prevBoardId = activeBoard.id;
+        const res = await workspaceApi.transferList(list.id, {
+          targetBoardId: targetBoard.id,
+          mode: 'move',
+          targetColumnIndex: 0,
+        });
+        setWorkspace((prev) => (prev ? { ...prev, config: res.config } : prev));
+        showUndo({
+          message: `Moved "${list.title}" to "${targetBoard.title}"`,
+          undo: async () => {
+            const reverted = await workspaceApi.transferList(list.id, {
+              targetBoardId: prevBoardId,
+              mode: 'move',
+              targetColumnIndex: 0,
+            });
+            setWorkspace((prev) => (prev ? { ...prev, config: reverted.config } : prev));
+          },
+        });
+        return;
+      }
+
       const nextColumns = computeListMove(activeBoard.columns, parsedActive.listId, overRaw);
       if (!nextColumns) return;
 
@@ -622,6 +744,29 @@ export function WorkspaceView({
     }
 
     if (parsedActive.kind === 'item') {
+      // Drop bookmark onto Quick Links bar -> pin it as a Quick Link
+      if (parsedOver.kind === 'ql-dropzone' || parsedOver.kind === 'ql') {
+        const sourceItem = workspace.lists[parsedActive.listId]?.items.find(
+          (it) => it.id === parsedActive.itemId,
+        );
+        if (!sourceItem || workspace.config.quickLinks.length >= 24) return;
+        const prevQuickLinks = [...workspace.config.quickLinks];
+        const newQl: QuickLink = {
+          id: crypto.randomUUID(),
+          title: sourceItem.title.slice(0, 60),
+          url: sourceItem.url,
+          icon: { ...sourceItem.icon },
+        };
+        await handleUpdateConfig({ quickLinks: [...prevQuickLinks, newQl] });
+        showUndo({
+          message: `Pinned "${sourceItem.title}" to Quick Links`,
+          undo: async () => {
+            await handleUpdateConfig({ quickLinks: prevQuickLinks });
+          },
+        });
+        return;
+      }
+
       const plan = computeItemMove(
         workspace.lists,
         parsedActive.listId,
@@ -742,64 +887,107 @@ export function WorkspaceView({
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 dark:bg-slate-950">
-      <TopBar
-        username={user.username}
-        config={workspace.config}
-        activeBoard={activeBoard}
-        searchQuery={searchQuery}
-        searchInputRef={searchInputRef}
-        onSearchChange={(q) => {
-          setSearchQuery(q);
-          setSelectedSearchIdx(-1);
-        }}
-        onSearchSubmit={handleSearchSubmit}
-        onSelectBoard={(boardId) => void handleUpdateConfig({ activeBoardId: boardId })}
-        onAddBoard={() => setModal({ kind: 'add-board' })}
-        onRenameBoard={(board) => setModal({ kind: 'edit-board', board })}
-        onDeleteBoard={(board) => setModal({ kind: 'confirm-delete-board', board })}
-        onReorderBoards={(nextBoards) => {
-          setWorkspace((prev) =>
-            prev ? { ...prev, config: { ...prev.config, boards: nextBoards } } : prev,
-          );
-          void handleUpdateConfig({ boards: nextBoards });
-        }}
-        onAddQuickLink={() => setModal({ kind: 'add-quicklink' })}
-        onEditQuickLink={(quickLink) => setModal({ kind: 'edit-quicklink', quickLink })}
-        onDeleteQuickLink={(ql) => void handleDeleteQuickLink(ql)}
-        onReorderQuickLinks={(nextQuickLinks) => {
-          setWorkspace((prev) =>
-            prev ? { ...prev, config: { ...prev.config, quickLinks: nextQuickLinks } } : prev,
-          );
-          void handleUpdateConfig({ quickLinks: nextQuickLinks });
-        }}
-        onAddList={() => setModal({ kind: 'add-list', columnIndex: 0 })}
-        onToggleTheme={() => void handleToggleTheme()}
-        onOpenSettings={(tab = 'appearance') => setModal({ kind: 'settings', initialTab: tab })}
-        onOpenTrash={() => {
-          setTrashOpen((prev) => {
-            const next = !prev;
-            if (next) void loadTrash();
-            return next;
-          });
-        }}
-        trashCount={trashItems.length}
-        trashOpen={trashOpen}
-        onRefreshIconCache={() => void handleRefreshIconCache()}
-        onOpenAbout={() => setModal({ kind: 'about' })}
-        onLogout={onLogout}
-        isAdmin={user.role === 'admin'}
-        faviconVersion={faviconVersion}
-      />
+      <DndContext
+        sensors={sensors}
+        collisionDetection={sbmCollisionDetection}
+        onDragStart={handleDragStart}
+        onDragOver={handleDragOver}
+        onDragCancel={handleDragCancel}
+        onDragEnd={(event) => void handleDragEnd(event)}
+      >
+        <TopBar
+          username={user.username}
+          config={workspace.config}
+          activeBoard={activeBoard}
+          searchQuery={searchQuery}
+          searchInputRef={searchInputRef}
+          onSearchChange={(q) => {
+            setSearchQuery(q);
+            setSelectedSearchIdx(-1);
+          }}
+          onSearchSubmit={handleSearchSubmit}
+          onSelectBoard={(boardId) => void handleUpdateConfig({ activeBoardId: boardId })}
+          onAddBoard={() => setModal({ kind: 'add-board' })}
+          onRenameBoard={(board) => setModal({ kind: 'edit-board', board })}
+          onDeleteBoard={(board) => setModal({ kind: 'confirm-delete-board', board })}
+          onAddQuickLink={() => setModal({ kind: 'add-quicklink' })}
+          onEditQuickLink={(quickLink) => setModal({ kind: 'edit-quicklink', quickLink })}
+          onDeleteQuickLink={(ql) => void handleDeleteQuickLink(ql)}
+          onAddList={() => setModal({ kind: 'add-list', columnIndex: 0 })}
+          onToggleTheme={() => void handleToggleTheme()}
+          onOpenSettings={(tab = 'appearance') => setModal({ kind: 'settings', initialTab: tab })}
+          onOpenTrash={() => {
+            setTrashOpen((prev) => {
+              const next = !prev;
+              if (next) void loadTrash();
+              return next;
+            });
+          }}
+          trashCount={trashItems.length}
+          trashOpen={trashOpen}
+          onFindBrokenLinks={() => void handleFindBrokenLinks()}
+          checkingBrokenLinks={checkingBrokenLinks}
+          onRefreshIconCache={() => void handleRefreshIconCache()}
+          onOpenAbout={() => setModal({ kind: 'about' })}
+          onLogout={onLogout}
+          isAdmin={user.role === 'admin'}
+          faviconVersion={faviconVersion}
+          isDraggingBookmark={activeDragParsed?.kind === 'item'}
+          brokenUrls={brokenUrls}
+        />
 
-      <main className="flex-1 max-w-[1600px] w-full mx-auto px-4 py-5">
-        <DndContext
-          sensors={sensors}
-          collisionDetection={sbmCollisionDetection}
-          onDragStart={handleDragStart}
-          onDragOver={handleDragOver}
-          onDragCancel={handleDragCancel}
-          onDragEnd={(event) => void handleDragEnd(event)}
-        >
+        <main className="flex-1 max-w-[1600px] w-full mx-auto px-4 py-5">
+          {brokenCheckStatus && (
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3.5 py-2 text-xs text-slate-700 dark:text-slate-200">
+              <span>{brokenCheckStatus}</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setBrokenUrls(new Set());
+                  setBrokenCheckStatus(null);
+                }}
+                className="text-blue-600 dark:text-blue-400 hover:underline font-medium cursor-pointer"
+              >
+                Clear
+              </button>
+            </div>
+          )}
+
+          {otherBoardMatches.length > 0 && (
+            <section
+              aria-label="Matches on other boards"
+              className="mb-4 rounded-xl border border-blue-200 dark:border-blue-900 bg-blue-50/60 dark:bg-blue-950/30 px-3.5 py-2.5"
+            >
+              <p className="text-xs font-semibold text-blue-700 dark:text-blue-300 mb-2">
+                Matches on other boards ({otherBoardMatches.length})
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {otherBoardMatches.map(({ board, listTitle, item }) => (
+                  <button
+                    key={`${board.id}:${item.id}`}
+                    type="button"
+                    onClick={() => void handleUpdateConfig({ activeBoardId: board.id })}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 dark:border-blue-800 bg-white dark:bg-slate-900 px-2.5 py-1 text-xs hover:border-blue-400 cursor-pointer"
+                  >
+                    <ItemIcon
+                      icon={item.icon}
+                      title={item.title}
+                      url={item.url}
+                      size={14}
+                      cacheVersion={faviconVersion}
+                    />
+                    <span className="font-medium text-slate-800 dark:text-slate-100">
+                      {item.title}
+                    </span>
+                    <span className="text-[11px] text-slate-400">
+                      {board.title} / {listTitle}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
+
           <div className={`grid ${gridClass} gap-4 items-stretch`}>
             {activeBoard.columns.map((columnListIds, colIndex) => (
               <DroppableColumn
@@ -817,6 +1005,9 @@ export function WorkspaceView({
                         (item) =>
                           item.title.toLowerCase().includes(normalizedQuery) ||
                           item.url.toLowerCase().includes(normalizedQuery) ||
+                          (item.notes?.toLowerCase().includes(normalizedQuery) ?? false) ||
+                          (item.tags?.some((t) => t.toLowerCase().includes(normalizedQuery)) ??
+                            false) ||
                           list.title.toLowerCase().includes(normalizedQuery),
                       )
                     : list.items;
@@ -854,6 +1045,7 @@ export function WorkspaceView({
                       dndDisabled={Boolean(normalizedQuery)}
                       itemDndDisabled={workspace.config.sortMode !== 'manual'}
                       faviconVersion={faviconVersion}
+                      brokenUrls={brokenUrls}
                       onToggleCollapse={() => {
                         void workspaceApi
                           .updateList(list.id, { collapsed: !list.collapsed })
@@ -925,8 +1117,8 @@ export function WorkspaceView({
               onClose={() => setTrashOpen(false)}
             />
           )}
-        </DndContext>
-      </main>
+        </main>
+      </DndContext>
 
       {(modal.kind === 'add-list' || modal.kind === 'edit-list') && (
         <ListModal
@@ -945,6 +1137,8 @@ export function WorkspaceView({
           initialTitle={modal.kind === 'edit-item' ? modal.item.title : (modal.initialTitle ?? '')}
           initialUrl={modal.kind === 'edit-item' ? modal.item.url : (modal.initialUrl ?? '')}
           initialIcon={modal.kind === 'edit-item' ? modal.item.icon : { type: 'auto', value: '' }}
+          initialNotes={modal.kind === 'edit-item' ? (modal.item.notes ?? '') : ''}
+          initialTags={modal.kind === 'edit-item' ? (modal.item.tags ?? []) : []}
           onFetchTitle={(url) => toolsApi.fetchTitle(url).catch(() => null)}
           onSave={(data) => void handleSaveItem(data)}
           onClose={() => setModal({ kind: 'none' })}
