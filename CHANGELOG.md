@@ -1,5 +1,26 @@
 # Changelog
 
+## [1.0.0](https://github.com/seehase/simple-bookmark-manager/compare/simple-bookmark-manager-v0.3.0...simple-bookmark-manager-v1.0.0) (2026-12-26)
+
+
+### Features
+
+* add admin user management (list, block, delete, last activity, and dormant user pruning) ([efb9aa7](https://github.com/seehase/simple-bookmark-manager/commit/efb9aa748bb673a0c37aea2d46a940531e424627))
+* add cross-board search, notes/tags, DnD to Quick Links & boards, Find Broken Links, simplified menu, Dependabot, and dep upgrades ([683b2c3](https://github.com/seehase/simple-bookmark-manager/commit/683b2c309d3472adfef98c19fe6c63befa16f169))
+* add in-app Markdown Help/Docs viewer, inviting Landing Page, and client-only Demo Sandbox ([39c0aa1](https://github.com/seehase/simple-bookmark-manager/commit/39c0aa1eb0b3771d4f56efb289bc38b72acf7c0d))
+* **security:** add public-instance hardening, PoW registration, quotas, jimp icon re-encoding, and Docker isolation ([4db2cdb](https://github.com/seehase/simple-bookmark-manager/commit/4db2cdb4cfc141c4223af3656a5b610ac458b6f4))
+* **ui:** collapse list and board actions into hover-only dropdown menus ([a100851](https://github.com/seehase/simple-bookmark-manager/commit/a100851eeaba28a49bab28dafc36b515a9530bec))
+
+
+### Bug Fixes
+
+* **review:** fix overwrite storage quota delta, enforce Trash restore quotas, and normalize relative doc links ([e409f45](https://github.com/seehase/simple-bookmark-manager/commit/e409f45890aa9ef0a376f4118881e3d9cf2e8e8e))
+
+
+### Miscellaneous Chores
+
+* prepare release 1.0.0 ([17356a2](https://github.com/seehase/simple-bookmark-manager/commit/17356a2ef28cbdfa7feb91120aa9f48acf2072eb))
+
 ## [0.3.0](https://github.com/seehase/simple-bookmark-manager/compare/simple-bookmark-manager-v0.2.0...simple-bookmark-manager-v0.3.0) (2026-12-25)
 
 
