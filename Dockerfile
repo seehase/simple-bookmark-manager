@@ -1,5 +1,5 @@
 # Stage 1: Build shared, server, and client
-FROM node:22-alpine AS builder
+FROM node:26-alpine AS builder
 WORKDIR /app
 
 COPY package.json package-lock.json tsconfig.base.json ./
@@ -19,7 +19,7 @@ RUN npm --workspace=shared run build \
   && npm --workspace=client run build
 
 # Stage 2: Production runtime
-FROM node:22-alpine AS runtime
+FROM node:26-alpine AS runtime
 WORKDIR /app
 
 LABEL org.opencontainers.image.title="SimpleBookmarkManager (SBM)" \
