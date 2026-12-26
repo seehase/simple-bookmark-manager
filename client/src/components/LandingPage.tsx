@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   BookOpen,
   Bookmark,
@@ -14,9 +14,11 @@ import {
   Upload,
 } from 'lucide-react';
 import type { UserPublic } from '@sbm/shared';
+import { legalApi, type LegalPageSummary } from '../api/client';
 import { AuthView } from './AuthView';
 import { DemoWorkspace } from './DemoWorkspace';
 import { HelpDocsModal } from './HelpDocsModal';
+import { LegalModal } from './LegalModal';
 
 interface LandingPageProps {
   onAuthenticated: (user: UserPublic) => void;
@@ -65,6 +67,25 @@ const FEATURES = [
 export function LandingPage({ onAuthenticated, backendVersion }: LandingPageProps) {
   const [showDemo, setShowDemo] = useState(false);
   const [docsOpen, setDocsOpen] = useState(false);
+  const [legalPages, setLegalPages] = useState<LegalPageSummary[]>([]);
+  const [activeLegalSlug, setActiveLegalSlug] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    legalApi
+      .list()
+      .then((res) => {
+        if (active && Array.isArray(res.pages)) {
+          setLegalPages(res.pages);
+        }
+      })
+      .catch(() => {
+        // Optional legal pages not configured
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   if (showDemo) {
     return <DemoWorkspace onExitDemo={() => setShowDemo(false)} />;
@@ -256,12 +277,35 @@ export function LandingPage({ onAuthenticated, backendVersion }: LandingPageProp
         </section>
       </main>
 
-      <footer className="border-t border-slate-200 dark:border-slate-800 bg-white/80 dark:bg-slate-900/80 py-4 px-4 text-center text-xs text-slate-500 dark:text-slate-400">
-        100% Free &amp; Open Source (MIT) · No Ads · No Tracking · No Email Required · Uses only
-        strictly necessary session &amp; CSRF cookies when signed in.
+      <footer className="border-t border-slate-200 dark:border-slate-800 bg-white/80 dark:bg-slate-900/80 py-4 px-4 text-center text-xs text-slate-500 dark:text-slate-400 space-y-1.5">
+        <p>
+          100% Free &amp; Open Source (MIT) · No Ads · No Tracking · No Email Required · Uses only
+          strictly necessary session &amp; CSRF cookies when signed in.
+        </p>
+        {legalPages.length > 0 && (
+          <div className="flex items-center justify-center gap-4">
+            {legalPages.map((p) => (
+              <button
+                key={p.slug}
+                type="button"
+                onClick={() => setActiveLegalSlug(p.slug)}
+                className="hover:text-slate-800 dark:hover:text-slate-200 hover:underline cursor-pointer"
+              >
+                {p.title}
+              </button>
+            ))}
+          </div>
+        )}
       </footer>
 
       {docsOpen && <HelpDocsModal onClose={() => setDocsOpen(false)} />}
+      {activeLegalSlug && (
+        <LegalModal
+          slug={activeLegalSlug}
+          onSelectSlug={setActiveLegalSlug}
+          onClose={() => setActiveLegalSlug(null)}
+        />
+      )}
     </div>
   );
 }

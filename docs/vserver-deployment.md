@@ -123,3 +123,16 @@ server {
   ```bash
   tar --exclude='cache' -czf sbm-backup-$(date +%F).tar.gz -C /opt/sbm data
   ```
+
+## 6. Optional Legal Pages (Impressum & Privacy / Datenschutz)
+
+If you run SBM publicly, you can expose an **Impressum** and/or **Privacy / Datenschutz** modal in the footer without putting personal contact details into Git. Simply create Markdown files inside `/opt/sbm/data/legal/`:
+
+```bash
+mkdir -p /opt/sbm/data/legal
+nano /opt/sbm/data/legal/impressum.md
+nano /opt/sbm/data/legal/privacy.md
+```
+
+- When `/data/legal/impressum.md` or `/data/legal/privacy.md` exists and is non-empty, SBM automatically shows the matching link in both the Landing Page and Workspace footers (no container restart required).
+- When those files are absent, the links stay hidden.

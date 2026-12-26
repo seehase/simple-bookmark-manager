@@ -389,6 +389,22 @@ export const adminApi = {
   },
 };
 
+export interface LegalPageSummary {
+  slug: string;
+  title: string;
+}
+
+export const legalApi = {
+  list(): Promise<{ pages: LegalPageSummary[] }> {
+    return apiFetch<{ pages: LegalPageSummary[] }>('/api/legal');
+  },
+  get(slug: string): Promise<{ slug: string; title: string; content: string }> {
+    return apiFetch<{ slug: string; title: string; content: string }>(
+      `/api/legal/${encodeURIComponent(slug)}`,
+    );
+  },
+};
+
 export interface DocPageSummary {
   slug: string;
   title: string;

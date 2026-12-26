@@ -63,6 +63,17 @@ async function sanitizeUploadedIcon(
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DOCS_DIR = path.resolve(__dirname, '..', '..', '..', 'docs');
 
+const ALLOWED_LEGAL_PAGES: ReadonlyArray<{
+  slug: 'impressum' | 'privacy';
+  title: string;
+  file: string;
+}> = [
+  { slug: 'impressum', title: 'Impressum', file: 'impressum.md' },
+  { slug: 'privacy', title: 'Privacy / Datenschutz', file: 'privacy.md' },
+];
+
+const MAX_LEGAL_FILE_BYTES = 256 * 1024;
+
 const ALLOWED_DOC_PAGES: ReadonlyArray<{
   slug: string;
   title: string;
@@ -464,6 +475,47 @@ export function createToolsRouter(
       res.json({ slug: entry.slug, title: entry.title, content });
     } catch {
       res.status(404).json({ error: 'Documentation file unavailable' });
+    }
+  });
+
+  // GET /api/legal — lists optional self-hosted legal pages present under <DATA_DIR>/legal/
+  router.get('/legal', async (_req, res: Response) => {
+    const available: { slug: string; title: string }[] = [];
+    for (const entry of ALLOWED_LEGAL_PAGES) {
+      const target = storage.resolveInsideRoot('legal', entry.file);
+      try {
+        const stat = await fs.stat(target);
+        if (stat.isFile() && stat.size > 0 && stat.size <= MAX_LEGAL_FILE_BYTES) {
+          available.push({ slug: entry.slug, title: entry.title });
+        }
+      } catch {
+        // Optional file not present
+      }
+    }
+    res.json({ pages: available });
+  });
+
+  // GET /api/legal/:slug — serves an allow-listed optional legal Markdown file from <DATA_DIR>/legal/
+  router.get('/legal/:slug', async (req, res: Response) => {
+    const slug = String(req.params.slug ?? '')
+      .trim()
+      .toLowerCase();
+    const entry = ALLOWED_LEGAL_PAGES.find((p) => p.slug === slug);
+    if (!entry) {
+      res.status(404).json({ error: 'Legal page not found' });
+      return;
+    }
+    const target = storage.resolveInsideRoot('legal', entry.file);
+    try {
+      const stat = await fs.stat(target);
+      if (!stat.isFile() || stat.size === 0 || stat.size > MAX_LEGAL_FILE_BYTES) {
+        res.status(404).json({ error: 'Legal page not available' });
+        return;
+      }
+      const content = await fs.readFile(target, 'utf-8');
+      res.json({ slug: entry.slug, title: entry.title, content });
+    } catch {
+      res.status(404).json({ error: 'Legal page not configured' });
     }
   });
 

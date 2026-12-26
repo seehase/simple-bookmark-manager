@@ -24,6 +24,24 @@ describe('LandingPage & DemoWorkspace', () => {
           { status: 200 },
         );
       }
+      if (url === '/api/legal') {
+        return new Response(
+          JSON.stringify({
+            pages: [{ slug: 'impressum', title: 'Impressum' }],
+          }),
+          { status: 200 },
+        );
+      }
+      if (url === '/api/legal/impressum') {
+        return new Response(
+          JSON.stringify({
+            slug: 'impressum',
+            title: 'Impressum',
+            content: '# Impressum\n\nExample Operator',
+          }),
+          { status: 200 },
+        );
+      }
       return new Response('{}', { status: 404 });
     });
 
@@ -35,6 +53,16 @@ describe('LandingPage & DemoWorkspace', () => {
     expect(screen.getByRole('link', { name: /View on GitHub/i }).getAttribute('href')).toBe(
       'https://github.com/seehase/simple-bookmark-manager',
     );
+
+    // Optional legal page link appears and opens modal
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Impressum' })).toBeTruthy();
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Impressum' }));
+    await waitFor(() => {
+      expect(screen.getByText('Example Operator')).toBeTruthy();
+    });
+    fireEvent.click(screen.getByLabelText('Close legal notice'));
 
     // Enter interactive demo sandbox
     fireEvent.click(screen.getByRole('button', { name: /Launch Interactive Demo/i }));
