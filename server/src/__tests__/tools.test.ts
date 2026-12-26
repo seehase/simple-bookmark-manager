@@ -307,4 +307,41 @@ describe('Tools API (Favicon SSRF, Metadata, Import/Export)', () => {
     expect((await request(app).get('/api/docs/does-not-exist')).status).toBe(404);
     expect((await request(app).get('/api/docs/..%2Fpackage.json')).status).toBe(404);
   });
+
+  it('serves optional /data/legal Markdown pages when present and hides them when absent', async () => {
+    const config = loadConfig({
+      nodeEnv: 'test',
+      host: '127.0.0.1',
+      dataDir: tmpDir,
+      registrationMode: 'invite',
+    });
+    const { app } = await createApp(config);
+
+    // Absent by default
+    const emptyRes = await request(app).get('/api/legal');
+    expect(emptyRes.status).toBe(200);
+    expect(emptyRes.body.pages).toEqual([]);
+    expect((await request(app).get('/api/legal/impressum')).status).toBe(404);
+
+    // Add optional files under <DATA_DIR>/legal/
+    const legalDir = path.join(tmpDir, 'legal');
+    await fs.mkdir(legalDir, { recursive: true });
+    await fs.writeFile(path.join(legalDir, 'impressum.md'), '# Impressum\n\nMax Mustermann\n');
+    await fs.writeFile(path.join(legalDir, 'privacy.md'), '# Privacy\n\nNo tracking.\n');
+
+    const listRes = await request(app).get('/api/legal');
+    expect(listRes.status).toBe(200);
+    expect(listRes.body.pages.map((p: { slug: string }) => p.slug)).toEqual([
+      'impressum',
+      'privacy',
+    ]);
+
+    const impRes = await request(app).get('/api/legal/impressum');
+    expect(impRes.status).toBe(200);
+    expect(impRes.body.content).toContain('Max Mustermann');
+
+    // Unknown or path-traversal slugs rejected
+    expect((await request(app).get('/api/legal/other')).status).toBe(404);
+    expect((await request(app).get('/api/legal/..%2Fusers.json')).status).toBe(404);
+  });
 });

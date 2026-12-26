@@ -28,7 +28,7 @@ import {
   type UserPublic,
   type WorkspacePayload,
 } from '@sbm/shared';
-import { toolsApi, trashApi, workspaceApi } from '../api/client';
+import { legalApi, toolsApi, trashApi, workspaceApi, type LegalPageSummary } from '../api/client';
 import {
   computeBoardReorder,
   computeItemMove,
@@ -40,6 +40,7 @@ import {
   sbmCollisionDetection,
 } from '../utils/dndHelpers';
 import { ItemIcon } from './ItemIcon';
+import { LegalModal } from './LegalModal';
 import { TopBar } from './TopBar';
 import { BookmarkListCard } from './BookmarkListCard';
 import {
@@ -154,6 +155,23 @@ export function WorkspaceView({
   const [importStatus, setImportStatus] = useState<string | null>(null);
   const [modal, setModal] = useState<ModalState>({ kind: 'none' });
   const [activeDragId, setActiveDragId] = useState<string | null>(null);
+  const [legalPages, setLegalPages] = useState<LegalPageSummary[]>([]);
+  const [activeLegalSlug, setActiveLegalSlug] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    legalApi
+      .list()
+      .then((res) => {
+        if (active && Array.isArray(res.pages)) {
+          setLegalPages(res.pages);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
   const [overDragId, setOverDragId] = useState<string | null>(null);
   const [faviconVersion, setFaviconVersion] = useState(0);
   const [trashOpen, setTrashOpen] = useState(false);
@@ -1359,11 +1377,29 @@ export function WorkspaceView({
           >
             Disclaimer
           </button>
+          {legalPages.map((p) => (
+            <button
+              key={p.slug}
+              type="button"
+              onClick={() => setActiveLegalSlug(p.slug)}
+              className="hover:text-slate-700 dark:hover:text-slate-300 hover:underline cursor-pointer"
+            >
+              {p.title}
+            </button>
+          ))}
         </div>
       </footer>
 
       {modal.kind === 'about' && (
         <AboutModal backendVersion={backendVersion} onClose={() => setModal({ kind: 'none' })} />
+      )}
+
+      {activeLegalSlug && (
+        <LegalModal
+          slug={activeLegalSlug}
+          onSelectSlug={setActiveLegalSlug}
+          onClose={() => setActiveLegalSlug(null)}
+        />
       )}
 
       {modal.kind === 'manage-users' && (
