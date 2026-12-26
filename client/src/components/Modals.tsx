@@ -6,6 +6,7 @@ import {
   type Board,
   type FontSizeOption,
   type IconConfig,
+  type NewBookmarkPosition,
   type SearchEngine,
   type SortMode,
   type UserConfig,
@@ -636,6 +637,9 @@ export function SettingsModal({
   );
   const [showQuickLinks, setShowQuickLinks] = useState(config.showQuickLinks);
   const [sortMode, setSortMode] = useState<SortMode>(config.sortMode);
+  const [newBookmarkPosition, setNewBookmarkPosition] = useState<NewBookmarkPosition>(
+    config.newBookmarkPosition ?? 'top',
+  );
   const [openLinksInNewTab, setOpenLinksInNewTab] = useState(config.openLinksInNewTab);
   const [defaultBoardMode, setDefaultBoardMode] = useState<UserConfig['defaultBoardMode']>(
     config.defaultBoardMode,
@@ -652,6 +656,7 @@ export function SettingsModal({
       bookmarkTitleSize,
       showQuickLinks,
       sortMode,
+      newBookmarkPosition,
       openLinksInNewTab,
       defaultBoardMode,
       searchEngine,
@@ -783,6 +788,24 @@ export function SettingsModal({
                 <option value="manual">Manual (Drag &amp; Drop)</option>
                 <option value="alpha-asc">Alphabetical (A–Z)</option>
                 <option value="alpha-desc">Alphabetical (Z–A)</option>
+              </select>
+            </div>
+
+            <div>
+              <label
+                htmlFor="set-new-bm-pos"
+                className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1"
+              >
+                Add new bookmarks at
+              </label>
+              <select
+                id="set-new-bm-pos"
+                value={newBookmarkPosition}
+                onChange={(e) => setNewBookmarkPosition(e.target.value as NewBookmarkPosition)}
+                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-1.5 text-sm"
+              >
+                <option value="top">Top of list</option>
+                <option value="bottom">Bottom of list</option>
               </select>
             </div>
 

@@ -527,8 +527,10 @@ export function WorkspaceView({
         id: crypto.randomUUID(),
         ...data,
       };
+      const insertAtTop = (workspace.config.newBookmarkPosition ?? 'top') === 'top';
+      const nextItems = insertAtTop ? [newItem, ...target.items] : [...target.items, newItem];
       const { list } = await workspaceApi.updateList(target.id, {
-        items: [...target.items, newItem],
+        items: nextItems,
       });
       setWorkspace((prev) =>
         prev ? { ...prev, lists: { ...prev.lists, [list.id]: list } } : prev,

@@ -324,7 +324,7 @@ export function DemoWorkspace({ onExitDemo }: DemoWorkspaceProps) {
           addedLinksCount: prev.addedLinksCount + 1,
           lists: {
             ...prev.lists,
-            [target.id]: { ...target, items: [...target.items, newItem] },
+            [target.id]: { ...target, items: [newItem, ...target.items] },
           },
         };
       });
