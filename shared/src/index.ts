@@ -152,6 +152,9 @@ export type FontSizeOption = z.infer<typeof fontSizeOptionSchema>;
 export const sortModeSchema = z.enum(['manual', 'alpha-asc', 'alpha-desc']);
 export type SortMode = z.infer<typeof sortModeSchema>;
 
+export const newBookmarkPositionSchema = z.enum(['top', 'bottom']);
+export type NewBookmarkPosition = z.infer<typeof newBookmarkPositionSchema>;
+
 export const userConfigSchema = z.object({
   schemaVersion: z.literal(1).default(1),
   theme: z.enum(['light', 'dark', 'system']).default('system'),
@@ -162,6 +165,7 @@ export const userConfigSchema = z.object({
   bookmarkTitleSize: fontSizeOptionSchema.default('md'),
   showQuickLinks: z.boolean().default(true),
   sortMode: sortModeSchema.default('manual'),
+  newBookmarkPosition: newBookmarkPositionSchema.default('top'),
   defaultBoardMode: z.enum(['last', 'first']).default('last'),
   searchEngine: searchEngineSchema.default({
     name: 'DuckDuckGo',

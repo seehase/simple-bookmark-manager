@@ -27,6 +27,7 @@ function makeWorkspace(): WorkspacePayload {
       bookmarkTitleSize: 'md',
       showQuickLinks: true,
       sortMode: 'manual',
+      newBookmarkPosition: 'top',
       defaultBoardMode: 'last',
       searchEngine: { name: 'DuckDuckGo', urlTemplate: 'https://duckduckgo.com/?q=%s' },
       quickLinks: [

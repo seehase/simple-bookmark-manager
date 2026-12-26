@@ -535,6 +535,7 @@ export class UserStorageService {
       bookmarkTitleSize: 'md',
       showQuickLinks: true,
       sortMode: 'manual',
+      newBookmarkPosition: 'top',
       defaultBoardMode: 'last',
       searchEngine: {
         name: 'DuckDuckGo',
