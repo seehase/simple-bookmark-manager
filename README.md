@@ -105,4 +105,4 @@ Pre-configured IDE run configurations loading `.env.local` are included for:
 
 ## License
 
-See [LICENSE](LICENSE).
+Licensed under the [MIT License](LICENSE).

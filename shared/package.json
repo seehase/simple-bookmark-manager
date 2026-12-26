@@ -1,6 +1,7 @@
 {
   "name": "@sbm/shared",
   "version": "0.3.0",
+  "license": "MIT",
   "private": true,
   "type": "module",
   "main": "./dist/index.js",
