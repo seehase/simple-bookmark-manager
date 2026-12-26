@@ -99,6 +99,12 @@ const ALLOWED_DOC_PAGES: ReadonlyArray<{
     description: 'Developer setup, scripts, testing, and contributing guidelines',
     file: 'implementation.md',
   },
+  {
+    slug: 'contributing',
+    title: 'How to Contribute',
+    description: 'Forking, branching, local testing, Conventional Commits, and opening PRs',
+    file: 'contributing.md',
+  },
 ];
 
 const uploadIconSchema = z.object({

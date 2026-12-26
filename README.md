@@ -105,6 +105,7 @@ Pre-configured IDE run configurations loading `.env.local` are included for:
 - [vServer Deployment Guide (Docker + GHCR + HTTPS)](docs/vserver-deployment.md)
 - [Architecture](docs/architecture.md)
 - [Implementation & Developer Guide](docs/implementation.md)
+- [How to Contribute](docs/contributing.md)
 - [Agent Handbook](AGENT.md)
 
 ## License
