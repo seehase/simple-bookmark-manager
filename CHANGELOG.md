@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.1.0](https://github.com/seehase/simple-bookmark-manager/compare/simple-bookmark-manager-v1.0.1...simple-bookmark-manager-v1.1.0) (2026-12-26)
+
+
+### Features
+
+* add new bookmarks at top by default with top/bottom preference ([679e2c0](https://github.com/seehase/simple-bookmark-manager/commit/679e2c06991276cc9763418e02703fd3e053e10b))
+* add new bookmarks at top by default with top/bottom preference ([0fcf408](https://github.com/seehase/simple-bookmark-manager/commit/0fcf408953097754a7716531407c5c85b8705eb9))
+
 ## [1.0.1](https://github.com/seehase/simple-bookmark-manager/compare/simple-bookmark-manager-v1.0.0...simple-bookmark-manager-v1.0.1) (2026-12-26)
 
 
