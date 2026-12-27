@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.3.1](https://github.com/seehase/simple-bookmark-manager/compare/simple-bookmark-manager-v1.3.0...simple-bookmark-manager-v1.3.1) (2026-12-27)
+
+
+### Bug Fixes
+
+* highlight Offline Start Page on Landing Page and allow logged-in Start Page toggle ([c3f744c](https://github.com/seehase/simple-bookmark-manager/commit/c3f744c3ac0cb5ee854905f15d19fb4428d4bd21))
+* highlight Offline Start Page on Landing Page and allow logged-in Start Page toggle ([5ee0096](https://github.com/seehase/simple-bookmark-manager/commit/5ee0096d09a4946176f6fc5e7963c0eb5602fc48))
+
 ## [1.3.0](https://github.com/seehase/simple-bookmark-manager/compare/simple-bookmark-manager-v1.2.0...simple-bookmark-manager-v1.3.0) (2026-12-27)
 
 
