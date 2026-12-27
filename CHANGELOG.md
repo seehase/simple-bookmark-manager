@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.3.0](https://github.com/seehase/simple-bookmark-manager/compare/simple-bookmark-manager-v1.2.0...simple-bookmark-manager-v1.3.0) (2026-12-27)
+
+
+### Features
+
+* add Offline Start Page HTML export and extensible 5-language i18n (en, de, fr, es, nl) ([945d30c](https://github.com/seehase/simple-bookmark-manager/commit/945d30c0e7c4d5c201516f41628486fb0895be9f))
+* add Offline Start Page HTML export and extensible 5-language i18n (en, de, fr, es, nl) ([ca41803](https://github.com/seehase/simple-bookmark-manager/commit/ca418036c55aa974102dedcb4442662cf0cbd302))
+
 ## [1.2.0](https://github.com/seehase/simple-bookmark-manager/compare/simple-bookmark-manager-v1.1.0...simple-bookmark-manager-v1.2.0) (2026-12-26)
 
 
