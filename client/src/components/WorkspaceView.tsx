@@ -104,6 +104,7 @@ interface WorkspaceViewProps {
   features?: { allowIconUploads: boolean; allowIconUrlProxy: boolean };
   backendVersion: string;
   onThemeChange: (theme: UserConfig['theme']) => void;
+  onShowStartPage?: () => void;
   onLogout: () => void;
 }
 
@@ -145,6 +146,7 @@ export function WorkspaceView({
   features,
   backendVersion,
   onThemeChange,
+  onShowStartPage,
   onLogout,
 }: WorkspaceViewProps) {
   const { locale, setLocale } = useI18n();
@@ -969,6 +971,7 @@ export function WorkspaceView({
           onManageUsers={() => setModal({ kind: 'manage-users' })}
           onRefreshIconCache={() => void handleRefreshIconCache()}
           onOpenHelp={() => setModal({ kind: 'help' })}
+          onShowStartPage={onShowStartPage}
           onOpenAbout={() => setModal({ kind: 'about' })}
           onLogout={onLogout}
           isAdmin={user.role === 'admin'}
@@ -1409,7 +1412,18 @@ export function WorkspaceView({
       </footer>
 
       {modal.kind === 'about' && (
-        <AboutModal backendVersion={backendVersion} onClose={() => setModal({ kind: 'none' })} />
+        <AboutModal
+          backendVersion={backendVersion}
+          onShowStartPage={
+            onShowStartPage
+              ? () => {
+                  setModal({ kind: 'none' });
+                  onShowStartPage();
+                }
+              : undefined
+          }
+          onClose={() => setModal({ kind: 'none' })}
+        />
       )}
 
       {activeLegalSlug && (

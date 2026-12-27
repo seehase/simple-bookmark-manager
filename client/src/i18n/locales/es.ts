@@ -47,6 +47,12 @@ export const es: TranslationDict = {
   'landing.featuresTitle': 'Hecho para la velocidad diaria',
   'landing.featuresSub':
     'Todo lo que necesitas para organizar tu web — sin relleno, suscripciones ni ataduras.',
+  'landing.offlineTitle': 'Exportar Página de Inicio Sin Conexión (HTML)',
+  'landing.offlineDesc':
+    'Exporta cualquier tablero o todos en un único archivo HTML independiente con iconos incrustados y búsqueda local — listo para abrir desde disco (file://).',
+  'landing.backToBookmarks': 'Volver a mis marcadores',
+  'landing.signedInAs': 'Sesión iniciada como {username}',
+  'landing.openMyBookmarks': 'Abrir mis marcadores',
   'landing.footer':
     '100% Gratis y Código Abierto (MIT) · Sin anuncios · Sin rastreo · Sin correo · Solo usa cookies técnicas de sesión y CSRF al iniciar sesión.',
 
@@ -61,6 +67,7 @@ export const es: TranslationDict = {
   'topbar.manageUsers': 'Gestionar usuarios',
   'topbar.refreshIconCache': 'Limpiar caché de iconos',
   'topbar.helpDocs': 'Ayuda y Docs',
+  'topbar.showStartPage': 'Ver página de inicio',
   'topbar.about': 'Acerca de',
   'topbar.signOut': 'Cerrar sesión',
   'topbar.exportHtml': 'Exportar HTML',

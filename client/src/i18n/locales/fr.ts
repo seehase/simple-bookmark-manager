@@ -47,6 +47,12 @@ export const fr: TranslationDict = {
   'landing.featuresTitle': 'Conçu pour la rapidité au quotidien',
   'landing.featuresSub':
     'Tout ce dont vous avez besoin pour organiser le web — sans superflu ni abonnement.',
+  'landing.offlineTitle': "Export Page d'Accueil Hors Ligne (HTML)",
+  'landing.offlineDesc':
+    'Exportez un ou tous vos tableaux en un seul fichier HTML autonome avec icônes intégrées et filtre hors ligne — ouvrable localement (file://) sans dépendance.',
+  'landing.backToBookmarks': 'Retour aux favoris',
+  'landing.signedInAs': 'Connecté en tant que {username}',
+  'landing.openMyBookmarks': 'Ouvrir mes favoris',
   'landing.footer':
     '100% Gratuit & Open Source (MIT) · Sans pub · Sans pistage · Sans e-mail · Utilise uniquement des cookies de session et CSRF strictement nécessaires.',
 
@@ -61,6 +67,7 @@ export const fr: TranslationDict = {
   'topbar.manageUsers': 'Gérer les utilisateurs',
   'topbar.refreshIconCache': 'Vider le cache des icônes',
   'topbar.helpDocs': 'Aide & Docs',
+  'topbar.showStartPage': "Afficher la page d'accueil",
   'topbar.about': 'À propos',
   'topbar.signOut': 'Déconnexion',
   'topbar.exportHtml': 'Exporter HTML',

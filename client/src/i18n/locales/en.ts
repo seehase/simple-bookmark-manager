@@ -45,6 +45,12 @@ export const en = {
   'landing.featuresTitle': 'Built for Everyday Speed',
   'landing.featuresSub':
     'Everything you need to curate your web—without bloat, subscriptions, or vendor lock-in.',
+  'landing.offlineTitle': 'Offline Start Page Export (Static HTML)',
+  'landing.offlineDesc':
+    'Export any board or all boards as a single self-contained HTML file with embedded icons and instant offline filtering — ready to open from disk (file://) with zero dependencies.',
+  'landing.backToBookmarks': 'Back to Bookmarks',
+  'landing.signedInAs': 'Signed in as {username}',
+  'landing.openMyBookmarks': 'Open My Bookmarks',
   'landing.footer':
     '100% Free & Open Source (MIT) · No Ads · No Tracking · No Email Required · Uses only strictly necessary session & CSRF cookies when signed in.',
 
@@ -59,6 +65,7 @@ export const en = {
   'topbar.manageUsers': 'Manage Users',
   'topbar.refreshIconCache': 'Refresh Icon Cache',
   'topbar.helpDocs': 'Help & Docs',
+  'topbar.showStartPage': 'Show Start Page',
   'topbar.about': 'About & Disclaimer',
   'topbar.signOut': 'Sign Out',
   'topbar.exportHtml': 'Export HTML',

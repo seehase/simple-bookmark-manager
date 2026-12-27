@@ -47,6 +47,12 @@ export const de: TranslationDict = {
   'landing.featuresTitle': 'Gebaut für tägliche Geschwindigkeit',
   'landing.featuresSub':
     'Alles, was du für deine Web-Links brauchst — ohne Ballast, Abos oder Lock-in.',
+  'landing.offlineTitle': 'Offline-Startseite exportieren (Statisches HTML)',
+  'landing.offlineDesc':
+    'Exportiere ein einzelnes oder alle Boards als eigenständige HTML-Datei mit eingebetteten Icons und Offline-Suche — sofort lokal (file://) ohne Abhängigkeiten nutzbar.',
+  'landing.backToBookmarks': 'Zurück zu den Lesezeichen',
+  'landing.signedInAs': 'Angemeldet als {username}',
+  'landing.openMyBookmarks': 'Meine Lesezeichen öffnen',
   'landing.footer':
     '100% Kostenlos & Open Source (MIT) · Keine Werbung · Kein Tracking · Ohne E-Mail · Verwendet nur technisch notwendige Sitzungs- & CSRF-Cookies nach dem Login.',
 
@@ -61,6 +67,7 @@ export const de: TranslationDict = {
   'topbar.manageUsers': 'Benutzer verwalten',
   'topbar.refreshIconCache': 'Icon-Cache leeren',
   'topbar.helpDocs': 'Hilfe & Docs',
+  'topbar.showStartPage': 'Startseite anzeigen',
   'topbar.about': 'Über & Hinweis',
   'topbar.signOut': 'Abmelden',
   'topbar.exportHtml': 'HTML exportieren',

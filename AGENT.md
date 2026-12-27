@@ -3,6 +3,7 @@
 > **IMPORTANT — Mandatory Workflow Rules**
 >
 > - **Do NOT start implementation without explicit user approval.** Always present a plan or confirm before making code changes when asked or when scope is non-trivial.
+> - **Store all plans under `/docs/plans/`.** Implementation plans must be saved in `/docs/plans/<plan-name>.md` and must **not** be exposed in the in-app Help & Docs UI.
 > - **Do NOT commit or push files to Git** unless the user explicitly instructs you to commit/push. Only modify files and leave committing to the user unless told otherwise.
 
 This document gives developers and AI coding agents everything needed to understand SBM's architecture and safely add new features.
