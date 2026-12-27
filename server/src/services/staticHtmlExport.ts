@@ -140,8 +140,13 @@ export async function generateStaticHtmlExport(
   const linkTarget = options.openInNewTab ? ' target="_blank" rel="noopener noreferrer"' : '';
   const iconCache = new Map<string, string>();
 
-  // Quick links HTML
+  const searchHtml = options.includeSearch
+    ? `<div class="sbm-search-wrap"><input id="sbm-filter" class="sbm-search" type="search" placeholder="Filter bookmarks..." aria-label="Filter bookmarks" autocomplete="off"></div>`
+    : '';
+
+  // Quick links bar (includes right-aligned filter input when both are enabled)
   let quickLinksHtml = '';
+  let searchInQuickLinks = false;
   if (options.includeQuickLinks && workspace.config.quickLinks.length > 0) {
     const qlItems: string[] = [];
     for (const ql of workspace.config.quickLinks) {
@@ -160,7 +165,8 @@ export async function generateStaticHtmlExport(
       );
     }
     if (qlItems.length > 0) {
-      quickLinksHtml = `<section class="sbm-ql-bar" aria-label="Quick Links"><span class="sbm-ql-label">Quick Links</span><div class="sbm-ql-list">${qlItems.join('')}</div></section>`;
+      searchInQuickLinks = Boolean(searchHtml);
+      quickLinksHtml = `<section class="sbm-ql-bar" aria-label="Quick Links"><span class="sbm-ql-label">Quick Links</span><div class="sbm-ql-list">${qlItems.join('')}</div>${searchHtml}</section>`;
     }
   }
 
@@ -238,9 +244,7 @@ export async function generateStaticHtmlExport(
     );
   }
 
-  const searchHtml = options.includeSearch
-    ? `<div class="sbm-search-wrap"><input id="sbm-filter" class="sbm-search" type="search" placeholder="Filter bookmarks..." aria-label="Filter bookmarks" autocomplete="off"></div>`
-    : '';
+  const toolbarSearchHtml = searchInQuickLinks ? '' : searchHtml;
 
   const themeAttr =
     options.theme === 'dark' ? 'dark' : options.theme === 'light' ? 'light' : 'auto';
@@ -270,12 +274,12 @@ body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;bac
 .sbm-tabs{display:flex;flex-wrap:wrap;gap:6px}
 .sbm-tab{border:1px solid var(--border);background:var(--card);color:var(--muted);padding:6px 12px;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer}
 .sbm-tab.active{color:var(--accent);border-color:var(--accent)}
-.sbm-search-wrap{flex:1;min-width:200px;max-width:360px}
-.sbm-search{width:100%;padding:7px 12px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--text);font-size:13px;outline:none}
+.sbm-search-wrap{margin-left:auto;min-width:180px;width:260px;max-width:100%;flex-shrink:0}
+.sbm-search{width:100%;padding:5px 10px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:12px;outline:none}
 .sbm-search:focus{border-color:var(--accent)}
-.sbm-ql-bar{display:flex;align-items:center;gap:10px;padding:8px 12px;margin-bottom:16px;border-radius:12px;border:1px solid var(--border);background:var(--card);overflow-x:auto}
+.sbm-ql-bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:8px 12px;margin-bottom:16px;border-radius:12px;border:1px solid var(--border);background:var(--card)}
 .sbm-ql-label{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);white-space:nowrap}
-.sbm-ql-list{display:flex;flex-wrap:wrap;gap:6px}
+.sbm-ql-list{display:flex;flex-wrap:wrap;gap:6px;flex:1;min-width:0}
 .sbm-ql-pill{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;border:1px solid var(--border);background:var(--bg);color:var(--text);text-decoration:none;font-size:12px;font-weight:500;white-space:nowrap}
 .sbm-ql-pill:hover{border-color:var(--accent);color:var(--accent)}
 .sbm-grid{display:grid;grid-template-columns:repeat(var(--cols,4),minmax(0,1fr));gap:16px;align-items:start}
@@ -301,7 +305,7 @@ body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;bac
 </head>
 <body>
 <main class="sbm-wrap">
-${boardTabsHtml || searchHtml ? `<div class="sbm-toolbar">${boardTabsHtml}${searchHtml}</div>` : ''}
+${boardTabsHtml || toolbarSearchHtml ? `<div class="sbm-toolbar">${boardTabsHtml}${toolbarSearchHtml}</div>` : ''}
 ${quickLinksHtml}
 ${boardSections.join('\n')}
 <footer class="sbm-ft">Exported from Simple Bookmark Manager (SBM) · ${new Date().toISOString().slice(0, 10)}</footer>
