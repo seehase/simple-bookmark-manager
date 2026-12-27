@@ -1,0 +1,120 @@
+import type { TranslationDict } from './en';
+
+export const es: TranslationDict = {
+  // Common
+  'common.cancel': 'Cancelar',
+  'common.save': 'Guardar',
+  'common.close': 'Cerrar',
+  'common.delete': 'Eliminar',
+  'common.rename': 'Renombrar',
+  'common.loading': 'Cargando...',
+  'common.docs': 'Docs',
+  'common.github': 'GitHub',
+  'common.disclaimer': 'Aviso legal',
+  'common.language': 'Idioma',
+
+  // Auth
+  'auth.subtitle': 'Simple Bookmark Manager',
+  'auth.description':
+    'Gestor visual de marcadores autoalojado con tableros, listas arrastrables, enlaces rápidos y sincronización entre dispositivos.',
+  'auth.signIn': 'Iniciar sesión',
+  'auth.createAccount': 'Crear cuenta',
+  'auth.username': 'Usuario',
+  'auth.password': 'Contraseña',
+  'auth.inviteCode': 'Código de invitación',
+  'auth.invitePlaceholder': 'Pega tu código de invitación',
+  'auth.verifying': 'Verificando...',
+  'auth.pleaseWait': 'Espera un momento...',
+  'auth.powNotice': 'Protegido con prueba de trabajo local respetuosa con tu privacidad.',
+  'auth.githubRepo': 'Repositorio GitHub',
+
+  // Landing Page
+  'landing.badge': '100% Gratis · Código Abierto · Sin anuncios · Sin rastreo · Sin correo',
+  'landing.headline': 'Todos tus marcadores en un tablero visual limpio.',
+  'landing.subheadline':
+    'Deja de buscar en carpetas anidadas. Organiza tus enlaces diarios en listas arrastrables, tableros y enlaces rápidos — totalmente gratis, sin anuncios, sin rastreo y sin correo electrónico.',
+  'landing.tryDemo': 'Probar demo',
+  'landing.launchDemo': 'Abrir demo interactiva',
+  'landing.viewGithub': 'Ver en GitHub',
+  'landing.bullet1': '100% gratis y código abierto MIT',
+  'landing.bullet2': 'Sin anuncios, sin analíticas, sin rastreo',
+  'landing.bullet3': 'No requiere correo — solo usuario',
+  'landing.bullet4': 'Prueba la demo en vivo — sin registro',
+  'landing.previewTitle': 'SBM en acción',
+  'landing.previewSub':
+    'Una página de inicio rápida y limpia con tema claro/oscuro, columnas configurables y búsqueda instantánea.',
+  'landing.tryBoardCta': 'Prueba este tablero en la demo interactiva',
+  'landing.featuresTitle': 'Hecho para la velocidad diaria',
+  'landing.featuresSub':
+    'Todo lo que necesitas para organizar tu web — sin relleno, suscripciones ni ataduras.',
+  'landing.footer':
+    '100% Gratis y Código Abierto (MIT) · Sin anuncios · Sin rastreo · Sin correo · Solo usa cookies técnicas de sesión y CSRF al iniciar sesión.',
+
+  // TopBar & Menu
+  'topbar.searchPlaceholder': 'Buscar marcadores o Enter para buscar en la web (/)',
+  'topbar.newList': 'Nueva lista',
+  'topbar.quickLinks': 'Enlaces rápidos',
+  'topbar.add': 'Añadir',
+  'topbar.settings': 'Ajustes',
+  'topbar.findBrokenLinks': 'Buscar enlaces rotos',
+  'topbar.checkingLinks': 'Comprobando enlaces...',
+  'topbar.manageUsers': 'Gestionar usuarios',
+  'topbar.refreshIconCache': 'Limpiar caché de iconos',
+  'topbar.helpDocs': 'Ayuda y Docs',
+  'topbar.about': 'Acerca de',
+  'topbar.signOut': 'Cerrar sesión',
+  'topbar.exportHtml': 'Exportar HTML',
+
+  // Settings
+  'settings.title': 'Ajustes',
+  'settings.tabAppearance': 'Apariencia',
+  'settings.tabPreferences': 'Preferencias',
+  'settings.tabImportExport': 'Importar / Exportar',
+  'settings.tabInvites': 'Invitaciones',
+  'settings.theme': 'Tema',
+  'settings.themeSystem': 'Sistema',
+  'settings.themeLight': 'Claro',
+  'settings.themeDark': 'Oscuro',
+  'settings.columns': 'Columnas en escritorio',
+  'settings.listBorders': 'Bordes de lista',
+  'settings.listTitleSize': 'Tamaño de título de lista',
+  'settings.bookmarkTitleSize': 'Tamaño de título de marcador',
+  'settings.showQuickLinks': 'Mostrar enlaces rápidos en todos los tableros',
+  'settings.sortLinks': 'Ordenar enlaces y enlaces rápidos',
+  'settings.sortManual': 'Manual (Arrastrar y soltar)',
+  'settings.sortAsc': 'Alfabético (A–Z)',
+  'settings.sortDesc': 'Alfabético (Z–A)',
+  'settings.newBookmarkPos': 'Añadir nuevos marcadores',
+  'settings.posTop': 'Al principio de la lista',
+  'settings.posBottom': 'Al final de la lista',
+  'settings.openLinksIn': 'Abrir enlaces en',
+  'settings.openNewTab': 'Nueva pestaña',
+  'settings.openCurrentTab': 'Pestaña actual',
+  'settings.defaultBoard': 'Tablero inicial',
+  'settings.boardLast': 'Último tablero visitado',
+  'settings.boardFirst': 'Primer tablero',
+  'settings.searchEngine': 'Buscador web',
+  'settings.exportOffline': 'Exportar página de inicio sin conexión',
+
+  // Export Offline HTML Modal
+  'exportHtml.title': 'Exportar página de inicio sin conexión',
+  'exportHtml.description':
+    'Descarga un único archivo HTML independiente sin barra superior, edición ni dependencias externas — listo para abrir localmente (file://).',
+  'exportHtml.scope': 'Alcance',
+  'exportHtml.boardPrefix': 'Tablero: {title}',
+  'exportHtml.allBoards': 'Todos los tableros ({count})',
+  'exportHtml.theme': 'Tema',
+  'exportHtml.themeAuto': 'Auto (Sistema)',
+  'exportHtml.includeQuickLinks': 'Incluir barra de enlaces rápidos',
+  'exportHtml.includeSearch': 'Incluir barra de filtro sin conexión',
+  'exportHtml.embedIcons': 'Incrustar iconos en caché (100% sin conexión)',
+  'exportHtml.openNewTab': 'Abrir enlaces en nueva pestaña',
+  'exportHtml.download': 'Descargar HTML',
+
+  // Help & Legal
+  'help.title': 'Ayuda y Documentación',
+  'help.loading': 'Cargando documentación...',
+  'help.error': 'No se pudo cargar la página de documentación.',
+  'legal.loading': 'Cargando...',
+  'legal.error': 'Esta página legal no está disponible.',
+};

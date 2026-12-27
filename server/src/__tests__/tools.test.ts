@@ -323,22 +323,35 @@ describe('Tools API (Favicon SSRF, Metadata, Import/Export)', () => {
     expect(emptyRes.body.pages).toEqual([]);
     expect((await request(app).get('/api/legal/impressum')).status).toBe(404);
 
-    // Add optional files under <DATA_DIR>/legal/
+    // Add optional files under <DATA_DIR>/legal/ (including localized .de.md)
     const legalDir = path.join(tmpDir, 'legal');
     await fs.mkdir(legalDir, { recursive: true });
     await fs.writeFile(path.join(legalDir, 'impressum.md'), '# Impressum\n\nMax Mustermann\n');
     await fs.writeFile(path.join(legalDir, 'privacy.md'), '# Privacy\n\nNo tracking.\n');
+    await fs.writeFile(path.join(legalDir, 'privacy.de.md'), '# Datenschutz\n\nKein Tracking.\n');
 
-    const listRes = await request(app).get('/api/legal');
+    const listRes = await request(app).get('/api/legal?lang=de');
     expect(listRes.status).toBe(200);
-    expect(listRes.body.pages.map((p: { slug: string }) => p.slug)).toEqual([
-      'impressum',
-      'privacy',
+    expect(listRes.body.pages).toEqual([
+      { slug: 'impressum', title: 'Impressum' },
+      { slug: 'privacy', title: 'Datenschutz' },
     ]);
 
-    const impRes = await request(app).get('/api/legal/impressum');
+    const impRes = await request(app).get('/api/legal/impressum?lang=de');
     expect(impRes.status).toBe(200);
     expect(impRes.body.content).toContain('Max Mustermann');
+
+    const privDe = await request(app).get('/api/legal/privacy?lang=de');
+    expect(privDe.status).toBe(200);
+    expect(privDe.body.content).toContain('Kein Tracking');
+
+    // Localized docs (?lang=de loads docs/de/user-guide.md, falls back to English for others)
+    const docDe = await request(app).get('/api/docs/user-guide?lang=de');
+    expect(docDe.status).toBe(200);
+    expect(docDe.body.content).toContain('Benutzerhandbuch');
+    const archFallback = await request(app).get('/api/docs/architecture?lang=de');
+    expect(archFallback.status).toBe(200);
+    expect(archFallback.body.content.length).toBeGreaterThan(20);
 
     // Unknown or path-traversal slugs rejected
     expect((await request(app).get('/api/legal/other')).status).toBe(404);

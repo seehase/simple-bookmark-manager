@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Scale, X } from 'lucide-react';
 import { legalApi } from '../api/client';
+import { useI18n } from '../i18n';
 import { SafeMarkdownView } from './HelpDocsModal';
 
 export function LegalModal({
@@ -12,6 +13,7 @@ export function LegalModal({
   onSelectSlug?: (nextSlug: string) => void;
   onClose: () => void;
 }) {
+  const { locale, t } = useI18n();
   const [title, setTitle] = useState(slug === 'impressum' ? 'Impressum' : 'Privacy / Datenschutz');
   const [content, setContent] = useState('');
   const [loading, setLoading] = useState(true);
@@ -22,14 +24,14 @@ export function LegalModal({
     setLoading(true);
     setError(null);
     legalApi
-      .get(slug)
+      .get(slug, locale)
       .then((res) => {
         if (!active) return;
         setTitle(res.title);
         setContent(res.content);
       })
       .catch(() => {
-        if (active) setError('This legal page is not available.');
+        if (active) setError(t('legal.error'));
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -37,7 +39,7 @@ export function LegalModal({
     return () => {
       active = false;
     };
-  }, [slug]);
+  }, [slug, locale, t]);
 
   return (
     <div

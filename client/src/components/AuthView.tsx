@@ -4,6 +4,7 @@ import type { AuthConfigResponse, PowChallengeResponse, UserPublic } from '@sbm/
 import { ApiError, authApi } from '../api/client';
 import { getPasswordStrengthLabel } from '../utils/passwordStrength';
 import { solvePowChallenge } from '../utils/powSolver';
+import { useI18n } from '../i18n';
 
 interface AuthViewProps {
   onAuthenticated: (user: UserPublic) => void;
@@ -12,6 +13,7 @@ interface AuthViewProps {
 }
 
 export function AuthView({ onAuthenticated, backendVersion, embedded = false }: AuthViewProps) {
+  const { t } = useI18n();
   const initialInvite =
     typeof window !== 'undefined'
       ? (new URLSearchParams(window.location.search).get('invite') ?? '')
@@ -140,8 +142,7 @@ export function AuthView({ onAuthenticated, backendVersion, embedded = false }: 
       </div>
 
       <p className="text-xs text-center text-slate-500 dark:text-slate-400 leading-relaxed mb-5">
-        Self-hosted visual bookmark manager with multi-board lists, drag-and-drop organization,
-        quick links, and cross-device sync.
+        {t('auth.description')}
       </p>
 
       <div className="flex rounded-lg bg-slate-100 dark:bg-slate-800 p-1 mb-6" role="tablist">
@@ -159,7 +160,7 @@ export function AuthView({ onAuthenticated, backendVersion, embedded = false }: 
               : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
           }`}
         >
-          Sign In
+          {t('auth.signIn')}
         </button>
         <button
           type="button"
@@ -175,7 +176,7 @@ export function AuthView({ onAuthenticated, backendVersion, embedded = false }: 
               : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
           }`}
         >
-          Create Account
+          {t('auth.createAccount')}
         </button>
       </div>
 
@@ -298,7 +299,7 @@ export function AuthView({ onAuthenticated, backendVersion, embedded = false }: 
         {mode === 'register' && requirePow && (
           <p className="flex items-center gap-1.5 text-[11px] text-slate-400 dark:text-slate-500">
             <ShieldCheck className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-            Protected by privacy-friendly local proof-of-work (no third-party tracking).
+            {t('auth.powNotice')}
           </p>
         )}
 
@@ -308,12 +309,12 @@ export function AuthView({ onAuthenticated, backendVersion, embedded = false }: 
           className="w-full py-2.5 px-4 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-sm font-semibold transition-colors cursor-pointer"
         >
           {verifyingPow
-            ? 'Verifying...'
+            ? t('auth.verifying')
             : submitting
-              ? 'Please wait...'
+              ? t('auth.pleaseWait')
               : mode === 'login'
-                ? 'Sign In'
-                : 'Create Account'}
+                ? t('auth.signIn')
+                : t('auth.createAccount')}
         </button>
       </form>
 
@@ -324,7 +325,7 @@ export function AuthView({ onAuthenticated, backendVersion, embedded = false }: 
           rel="noopener noreferrer"
           className="inline-flex items-center gap-1 text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 hover:underline font-medium"
         >
-          GitHub Repository
+          {t('auth.githubRepo')}
           <ExternalLink className="w-3 h-3" />
         </a>
         <p>

@@ -1,0 +1,120 @@
+import type { TranslationDict } from './en';
+
+export const nl: TranslationDict = {
+  // Common
+  'common.cancel': 'Annuleren',
+  'common.save': 'Opslaan',
+  'common.close': 'Sluiten',
+  'common.delete': 'Verwijderen',
+  'common.rename': 'Hernoemen',
+  'common.loading': 'Laden...',
+  'common.docs': 'Docs',
+  'common.github': 'GitHub',
+  'common.disclaimer': 'Disclaimer',
+  'common.language': 'Taal',
+
+  // Auth
+  'auth.subtitle': 'Simple Bookmark Manager',
+  'auth.description':
+    'Zelfgehoste visuele bladwijzerbeheerder met meerdere borden, slepen en neerzetten, snelle links en synchronisatie tussen apparaten.',
+  'auth.signIn': 'Inloggen',
+  'auth.createAccount': 'Account aanmaken',
+  'auth.username': 'Gebruikersnaam',
+  'auth.password': 'Wachtwoord',
+  'auth.inviteCode': 'Uitnodigingscode',
+  'auth.invitePlaceholder': 'Plak je uitnodigingscode',
+  'auth.verifying': 'Verifiëren...',
+  'auth.pleaseWait': 'Even geduld...',
+  'auth.powNotice': 'Beschermd met privacyvriendelijke lokale proof-of-work (geen tracking).',
+  'auth.githubRepo': 'GitHub-repository',
+
+  // Landing Page
+  'landing.badge': '100% Gratis · Open Source · Geen advertenties · Geen tracking · Geen e-mail',
+  'landing.headline': 'Al je bladwijzers op één overzichtelijk, visueel bord.',
+  'landing.subheadline':
+    'Geen eindeloze browsermappen meer. Orden je dagelijkse links in sleepbare lijsten, borden en snelle links — volledig gratis, zonder advertenties, zonder tracking en zonder e-mailadres.',
+  'landing.tryDemo': 'Live demo proberen',
+  'landing.launchDemo': 'Interactieve demo starten',
+  'landing.viewGithub': 'Bekijk op GitHub',
+  'landing.bullet1': '100% gratis & MIT open source',
+  'landing.bullet2': 'Geen advertenties, geen analytics, geen tracking',
+  'landing.bullet3': 'Geen e-mail nodig — alleen gebruikersnaam',
+  'landing.bullet4': 'Probeer de live demo — zonder registratie',
+  'landing.previewTitle': 'SBM in actie',
+  'landing.previewSub':
+    'Een snelle, opgeruimde startpagina met licht & donker thema, aanpasbare kolommen en directe zoekfunctie.',
+  'landing.tryBoardCta': 'Probeer dit bord zelf in de interactieve demo',
+  'landing.featuresTitle': 'Gebouwd voor dagelijkse snelheid',
+  'landing.featuresSub':
+    'Alles wat je nodig hebt om je web te ordenen — zonder ballast, abonnementen of lock-in.',
+  'landing.footer':
+    '100% Gratis & Open Source (MIT) · Geen advertenties · Geen tracking · Geen e-mail · Gebruikt alleen strikt noodzakelijke sessie- en CSRF-cookies na inloggen.',
+
+  // TopBar & Menu
+  'topbar.searchPlaceholder': 'Zoek bladwijzers of druk op Enter voor webzoekopdracht (/)',
+  'topbar.newList': 'Nieuwe lijst',
+  'topbar.quickLinks': 'Snelle links',
+  'topbar.add': 'Nieuw',
+  'topbar.settings': 'Instellingen',
+  'topbar.findBrokenLinks': 'Kapotte links zoeken',
+  'topbar.checkingLinks': 'Links controleren...',
+  'topbar.manageUsers': 'Gebruikers beheren',
+  'topbar.refreshIconCache': 'Icooncache vernieuwen',
+  'topbar.helpDocs': 'Help & Docs',
+  'topbar.about': 'Over & Disclaimer',
+  'topbar.signOut': 'Uitloggen',
+  'topbar.exportHtml': 'HTML exporteren',
+
+  // Settings
+  'settings.title': 'Instellingen',
+  'settings.tabAppearance': 'Uiterlijk',
+  'settings.tabPreferences': 'Voorkeuren',
+  'settings.tabImportExport': 'Import / Export',
+  'settings.tabInvites': 'Uitnodigingen',
+  'settings.theme': 'Thema',
+  'settings.themeSystem': 'Systeem',
+  'settings.themeLight': 'Licht',
+  'settings.themeDark': 'Donker',
+  'settings.columns': 'Desktop-kolommen',
+  'settings.listBorders': 'Lijstranden tonen',
+  'settings.listTitleSize': 'Lettergrootte lijsttitel',
+  'settings.bookmarkTitleSize': 'Lettergrootte bladwijzer',
+  'settings.showQuickLinks': 'Snelle links bovenaan alle borden tonen',
+  'settings.sortLinks': 'Alle links & snelle links sorteren',
+  'settings.sortManual': 'Handmatig (Slepen)',
+  'settings.sortAsc': 'Alfabetisch (A–Z)',
+  'settings.sortDesc': 'Alfabetisch (Z–A)',
+  'settings.newBookmarkPos': 'Nieuwe bladwijzers toevoegen',
+  'settings.posTop': 'Bovenaan de lijst',
+  'settings.posBottom': 'Onderaan de lijst',
+  'settings.openLinksIn': 'Links openen in',
+  'settings.openNewTab': 'Nieuw tabblad',
+  'settings.openCurrentTab': 'Huidig tabblad',
+  'settings.defaultBoard': 'Standaard startbord',
+  'settings.boardLast': 'Laatst bezochte bord',
+  'settings.boardFirst': 'Eerste bord',
+  'settings.searchEngine': 'Webzoekmachine',
+  'settings.exportOffline': 'Offline startpagina exporteren',
+
+  // Export Offline HTML Modal
+  'exportHtml.title': 'Offline startpagina exporteren',
+  'exportHtml.description':
+    'Downloadt één zelfstandig HTML-bestand zonder menubalk, bewerkingsknoppen of externe afhankelijkheden — direct lokaal te openen (file://).',
+  'exportHtml.scope': 'Bereik',
+  'exportHtml.boardPrefix': 'Bord: {title}',
+  'exportHtml.allBoards': 'Alle borden ({count})',
+  'exportHtml.theme': 'Thema',
+  'exportHtml.themeAuto': 'Automatisch (Systeem)',
+  'exportHtml.includeQuickLinks': 'Snelle links-balk opnemen',
+  'exportHtml.includeSearch': 'Offline filter- / zoekbalk opnemen',
+  'exportHtml.embedIcons': 'Gecachte iconen inline insluiten (100% offline)',
+  'exportHtml.openNewTab': 'Links openen in nieuw tabblad',
+  'exportHtml.download': 'HTML downloaden',
+
+  // Help & Legal
+  'help.title': 'Help & Documentatie',
+  'help.loading': 'Documentatie laden...',
+  'help.error': 'Documentatiepagina kon niet worden geladen.',
+  'legal.loading': 'Laden...',
+  'legal.error': 'Deze juridische pagina is niet beschikbaar.',
+};

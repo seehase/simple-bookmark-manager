@@ -7,11 +7,13 @@ import rateLimit from 'express-rate-limit';
 import { Jimp } from 'jimp';
 import { z } from 'zod';
 import {
+  SUPPORTED_LOCALES,
   UUID_REGEX,
   isSafeHttpUrl,
   type Board,
   type BookmarkItem,
   type BookmarkList,
+  type SupportedLocale,
   type WorkspacePayload,
 } from '@sbm/shared';
 import type { AppConfig } from '../config.js';
@@ -26,6 +28,7 @@ import {
   safeFetchBytes,
 } from '../security/safeFetch.js';
 import { FaviconCacheService, buildMonogramSvg } from '../services/faviconCache.js';
+import { generateStaticHtmlExport } from '../services/staticHtmlExport.js';
 
 const DOMAIN_REGEX = /^[a-zA-Z0-9.-]{1,253}$/;
 const MAX_UPLOAD_ICON_BYTES = 512 * 1024;
@@ -65,12 +68,59 @@ const DOCS_DIR = path.resolve(__dirname, '..', '..', '..', 'docs');
 
 const ALLOWED_LEGAL_PAGES: ReadonlyArray<{
   slug: 'impressum' | 'privacy';
-  title: string;
-  file: string;
+  titles: Record<SupportedLocale, string>;
+  fileBase: string;
 }> = [
-  { slug: 'impressum', title: 'Impressum', file: 'impressum.md' },
-  { slug: 'privacy', title: 'Privacy / Datenschutz', file: 'privacy.md' },
+  {
+    slug: 'impressum',
+    titles: {
+      en: 'Legal Notice',
+      de: 'Impressum',
+      fr: 'Mentions légales',
+      es: 'Aviso legal',
+      nl: 'Colofon',
+    },
+    fileBase: 'impressum',
+  },
+  {
+    slug: 'privacy',
+    titles: {
+      en: 'Privacy Policy',
+      de: 'Datenschutz',
+      fr: 'Confidentialité',
+      es: 'Privacidad',
+      nl: 'Privacy',
+    },
+    fileBase: 'privacy',
+  },
 ];
+
+function parseQueryLang(raw: unknown): SupportedLocale {
+  const s = String(raw ?? 'en')
+    .trim()
+    .toLowerCase();
+  return (SUPPORTED_LOCALES as readonly string[]).includes(s) ? (s as SupportedLocale) : 'en';
+}
+
+async function resolveLegalFile(
+  storage: UserStorageService,
+  fileBase: string,
+  lang: SupportedLocale,
+): Promise<string | null> {
+  const candidates = [`${fileBase}.${lang}.md`, `${fileBase}.md`];
+  for (const name of candidates) {
+    const target = storage.resolveInsideRoot('legal', name);
+    try {
+      const stat = await fs.stat(target);
+      if (stat.isFile() && stat.size > 0 && stat.size <= MAX_LEGAL_FILE_BYTES) {
+        return target;
+      }
+    } catch {
+      // Try next candidate
+    }
+  }
+  return null;
+}
 
 const MAX_LEGAL_FILE_BYTES = 256 * 1024;
 
@@ -460,60 +510,65 @@ export function createToolsRouter(
     });
   });
 
-  // GET /api/docs/:slug — public read-only Markdown content for an allow-listed doc page
+  // GET /api/docs/:slug — public read-only Markdown content with optional ?lang=<code> fallback
   router.get('/docs/:slug', async (req, res: Response) => {
     const slug = String(req.params.slug ?? '')
       .trim()
       .toLowerCase();
+    const lang = parseQueryLang(req.query.lang);
     const entry = ALLOWED_DOC_PAGES.find((p) => p.slug === slug);
     if (!entry) {
       res.status(404).json({ error: 'Documentation page not found' });
       return;
     }
-    try {
-      const content = await fs.readFile(path.join(DOCS_DIR, entry.file), 'utf-8');
-      res.json({ slug: entry.slug, title: entry.title, content });
-    } catch {
-      res.status(404).json({ error: 'Documentation file unavailable' });
+    const candidates =
+      lang !== 'en'
+        ? [path.join(DOCS_DIR, lang, entry.file), path.join(DOCS_DIR, entry.file)]
+        : [path.join(DOCS_DIR, entry.file)];
+    for (const filePath of candidates) {
+      try {
+        const content = await fs.readFile(filePath, 'utf-8');
+        res.json({ slug: entry.slug, title: entry.title, lang, content });
+        return;
+      } catch {
+        // Fallback to English canonical doc
+      }
     }
+    res.status(404).json({ error: 'Documentation file unavailable' });
   });
 
-  // GET /api/legal — lists optional self-hosted legal pages present under <DATA_DIR>/legal/
-  router.get('/legal', async (_req, res: Response) => {
+  // GET /api/legal — lists optional self-hosted legal pages under <DATA_DIR>/legal/ (supports ?lang=)
+  router.get('/legal', async (req, res: Response) => {
+    const lang = parseQueryLang(req.query.lang);
     const available: { slug: string; title: string }[] = [];
     for (const entry of ALLOWED_LEGAL_PAGES) {
-      const target = storage.resolveInsideRoot('legal', entry.file);
-      try {
-        const stat = await fs.stat(target);
-        if (stat.isFile() && stat.size > 0 && stat.size <= MAX_LEGAL_FILE_BYTES) {
-          available.push({ slug: entry.slug, title: entry.title });
-        }
-      } catch {
-        // Optional file not present
+      const found = await resolveLegalFile(storage, entry.fileBase, lang);
+      if (found) {
+        available.push({ slug: entry.slug, title: entry.titles[lang] });
       }
     }
     res.json({ pages: available });
   });
 
-  // GET /api/legal/:slug — serves an allow-listed optional legal Markdown file from <DATA_DIR>/legal/
+  // GET /api/legal/:slug — serves an allow-listed optional legal Markdown file (supports ?lang= fallback)
   router.get('/legal/:slug', async (req, res: Response) => {
     const slug = String(req.params.slug ?? '')
       .trim()
       .toLowerCase();
+    const lang = parseQueryLang(req.query.lang);
     const entry = ALLOWED_LEGAL_PAGES.find((p) => p.slug === slug);
     if (!entry) {
       res.status(404).json({ error: 'Legal page not found' });
       return;
     }
-    const target = storage.resolveInsideRoot('legal', entry.file);
+    const found = await resolveLegalFile(storage, entry.fileBase, lang);
+    if (!found) {
+      res.status(404).json({ error: 'Legal page not configured' });
+      return;
+    }
     try {
-      const stat = await fs.stat(target);
-      if (!stat.isFile() || stat.size === 0 || stat.size > MAX_LEGAL_FILE_BYTES) {
-        res.status(404).json({ error: 'Legal page not available' });
-        return;
-      }
-      const content = await fs.readFile(target, 'utf-8');
-      res.json({ slug: entry.slug, title: entry.title, content });
+      const content = await fs.readFile(found, 'utf-8');
+      res.json({ slug: entry.slug, title: entry.titles[lang], lang, content });
     } catch {
       res.status(404).json({ error: 'Legal page not configured' });
     }
@@ -705,6 +760,46 @@ export function createToolsRouter(
       }
     },
   );
+
+  // GET /api/export/static-html — self-contained offline start page HTML for one board or all boards
+  router.get('/export/static-html', async (req: AuthenticatedRequest, res: Response) => {
+    const userId = req.user!.id;
+    const result = await storage.readWorkspace(userId);
+    if (!result) {
+      res.status(404).json({ error: 'Workspace not found' });
+      return;
+    }
+
+    const rawBoardId = String(req.query.boardId ?? 'all').trim();
+    const boardId = rawBoardId === 'all' || UUID_REGEX.test(rawBoardId) ? rawBoardId : 'all';
+    const rawTheme = String(req.query.theme ?? result.workspace.config.theme).toLowerCase();
+    const theme: 'light' | 'dark' | 'system' =
+      rawTheme === 'light' || rawTheme === 'dark' || rawTheme === 'system'
+        ? rawTheme
+        : result.workspace.config.theme;
+
+    const parseBool = (val: unknown, fallback: boolean): boolean => {
+      if (val === undefined) return fallback;
+      const s = String(val).toLowerCase();
+      if (s === 'true' || s === '1') return true;
+      if (s === 'false' || s === '0') return false;
+      return fallback;
+    };
+
+    const { html, filename } = await generateStaticHtmlExport(result.workspace, storage, userId, {
+      boardId,
+      theme,
+      includeQuickLinks: parseBool(req.query.quickLinks, true),
+      includeSearch: parseBool(req.query.search, true),
+      embedIcons: parseBool(req.query.embedIcons, true),
+      openInNewTab: parseBool(req.query.newTab, result.workspace.config.openLinksInNewTab),
+    });
+
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.send(html);
+  });
 
   // GET /api/export?format=json|html
   router.get('/export', async (req: AuthenticatedRequest, res: Response) => {

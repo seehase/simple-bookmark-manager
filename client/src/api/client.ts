@@ -395,12 +395,14 @@ export interface LegalPageSummary {
 }
 
 export const legalApi = {
-  list(): Promise<{ pages: LegalPageSummary[] }> {
-    return apiFetch<{ pages: LegalPageSummary[] }>('/api/legal');
+  list(lang?: string): Promise<{ pages: LegalPageSummary[] }> {
+    const qs = lang ? `?lang=${encodeURIComponent(lang)}` : '';
+    return apiFetch<{ pages: LegalPageSummary[] }>(`/api/legal${qs}`);
   },
-  get(slug: string): Promise<{ slug: string; title: string; content: string }> {
+  get(slug: string, lang?: string): Promise<{ slug: string; title: string; content: string }> {
+    const qs = lang ? `?lang=${encodeURIComponent(lang)}` : '';
     return apiFetch<{ slug: string; title: string; content: string }>(
-      `/api/legal/${encodeURIComponent(slug)}`,
+      `/api/legal/${encodeURIComponent(slug)}${qs}`,
     );
   },
 };
@@ -412,12 +414,14 @@ export interface DocPageSummary {
 }
 
 export const docsApi = {
-  list(): Promise<{ pages: DocPageSummary[] }> {
-    return apiFetch<{ pages: DocPageSummary[] }>('/api/docs');
+  list(lang?: string): Promise<{ pages: DocPageSummary[] }> {
+    const qs = lang ? `?lang=${encodeURIComponent(lang)}` : '';
+    return apiFetch<{ pages: DocPageSummary[] }>(`/api/docs${qs}`);
   },
-  get(slug: string): Promise<{ slug: string; title: string; content: string }> {
+  get(slug: string, lang?: string): Promise<{ slug: string; title: string; content: string }> {
+    const qs = lang ? `?lang=${encodeURIComponent(lang)}` : '';
     return apiFetch<{ slug: string; title: string; content: string }>(
-      `/api/docs/${encodeURIComponent(slug)}`,
+      `/api/docs/${encodeURIComponent(slug)}${qs}`,
     );
   },
 };

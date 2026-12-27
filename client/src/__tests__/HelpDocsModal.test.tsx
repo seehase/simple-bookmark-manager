@@ -12,7 +12,7 @@ describe('HelpDocsModal', () => {
   it('loads docs list, renders markdown blocks, and navigates internal .md sub-pages', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input);
-      if (url === '/api/docs') {
+      if (url.startsWith('/api/docs?')) {
         return new Response(
           JSON.stringify({
             pages: [
@@ -23,7 +23,7 @@ describe('HelpDocsModal', () => {
           { status: 200 },
         );
       }
-      if (url === '/api/docs/user-guide') {
+      if (url.startsWith('/api/docs/user-guide')) {
         return new Response(
           JSON.stringify({
             slug: 'user-guide',
@@ -55,7 +55,7 @@ describe('HelpDocsModal', () => {
           { status: 200 },
         );
       }
-      if (url === '/api/docs/local-container') {
+      if (url.startsWith('/api/docs/local-container')) {
         return new Response(
           JSON.stringify({
             slug: 'local-container',

@@ -3,6 +3,7 @@ import type { UserConfig, UserPublic } from '@sbm/shared';
 import { authApi } from './api/client';
 import { LandingPage } from './components/LandingPage';
 import { WorkspaceView } from './components/WorkspaceView';
+import { I18nProvider } from './i18n';
 
 class AppErrorBoundary extends Component<{ children: ReactNode }, { errorMessage: string | null }> {
   state = { errorMessage: null as string | null };
@@ -109,34 +110,38 @@ export function App() {
 
   if (!user) {
     return (
-      <LandingPage
-        onAuthenticated={(authedUser) => {
-          setUser(authedUser);
-          setFeatures({
-            allowIconUploads: authedUser.role === 'admin',
-            allowIconUrlProxy: authedUser.role === 'admin',
-          });
-          authApi
-            .me()
-            .then((res) => {
-              if (res.features) setFeatures(res.features);
-            })
-            .catch(() => {});
-        }}
-        backendVersion={backendVersion}
-      />
+      <I18nProvider>
+        <LandingPage
+          onAuthenticated={(authedUser) => {
+            setUser(authedUser);
+            setFeatures({
+              allowIconUploads: authedUser.role === 'admin',
+              allowIconUrlProxy: authedUser.role === 'admin',
+            });
+            authApi
+              .me()
+              .then((res) => {
+                if (res.features) setFeatures(res.features);
+              })
+              .catch(() => {});
+          }}
+          backendVersion={backendVersion}
+        />
+      </I18nProvider>
     );
   }
 
   return (
-    <AppErrorBoundary>
-      <WorkspaceView
-        user={user}
-        features={features}
-        backendVersion={backendVersion}
-        onThemeChange={applyTheme}
-        onLogout={() => void handleLogout()}
-      />
-    </AppErrorBoundary>
+    <I18nProvider>
+      <AppErrorBoundary>
+        <WorkspaceView
+          user={user}
+          features={features}
+          backendVersion={backendVersion}
+          onThemeChange={applyTheme}
+          onLogout={() => void handleLogout()}
+        />
+      </AppErrorBoundary>
+    </I18nProvider>
   );
 }

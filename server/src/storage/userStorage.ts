@@ -536,6 +536,7 @@ export class UserStorageService {
       showQuickLinks: true,
       sortMode: 'manual',
       newBookmarkPosition: 'top',
+      language: 'en',
       defaultBoardMode: 'last',
       searchEngine: {
         name: 'DuckDuckGo',
