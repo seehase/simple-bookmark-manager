@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import {
+  ArrowLeft,
   BookOpen,
   Bookmark,
   CheckCircle2,
   ExternalLink,
+  FileCode2,
   FlaskConical,
   FolderKanban,
   Globe,
@@ -25,6 +27,8 @@ import { LegalModal } from './LegalModal';
 interface LandingPageProps {
   onAuthenticated: (user: UserPublic) => void;
   backendVersion: string;
+  currentUser?: UserPublic | null;
+  onBackToBookmarks?: () => void;
 }
 
 const FEATURES = [
@@ -66,7 +70,12 @@ const FEATURES = [
   },
 ];
 
-export function LandingPage({ onAuthenticated, backendVersion }: LandingPageProps) {
+export function LandingPage({
+  onAuthenticated,
+  backendVersion,
+  currentUser = null,
+  onBackToBookmarks,
+}: LandingPageProps) {
   const { locale, setLocale, t, locales } = useI18n();
   const [showDemo, setShowDemo] = useState(false);
   const [docsOpen, setDocsOpen] = useState(false);
@@ -127,14 +136,25 @@ export function LandingPage({ onAuthenticated, backendVersion }: LandingPageProp
                 ))}
               </select>
             </label>
-            <button
-              type="button"
-              onClick={() => setShowDemo(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer"
-            >
-              <FlaskConical className="w-3.5 h-3.5" />
-              {t('landing.tryDemo')}
-            </button>
+            {currentUser && onBackToBookmarks ? (
+              <button
+                type="button"
+                onClick={onBackToBookmarks}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                {t('landing.backToBookmarks')}
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setShowDemo(true)}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer"
+              >
+                <FlaskConical className="w-3.5 h-3.5" />
+                {t('landing.tryDemo')}
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setDocsOpen(true)}
@@ -212,13 +232,37 @@ export function LandingPage({ onAuthenticated, backendVersion }: LandingPageProp
               </ul>
             </div>
 
-            {/* Right Auth Card */}
+            {/* Right Auth / Signed-In Card */}
             <div className="lg:col-span-5 flex justify-center lg:justify-end">
-              <AuthView
-                embedded
-                onAuthenticated={onAuthenticated}
-                backendVersion={backendVersion}
-              />
+              {currentUser && onBackToBookmarks ? (
+                <div className="w-full max-w-md rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-7 sm:p-8 shadow-sm text-center space-y-5">
+                  <div className="inline-flex p-3 rounded-2xl bg-blue-600 text-white shadow-xs">
+                    <Bookmark className="w-7 h-7" />
+                  </div>
+                  <div className="space-y-1">
+                    <h2 className="text-lg font-bold">
+                      {t('landing.signedInAs', { username: currentUser.username })}
+                    </h2>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      {t('auth.description')}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={onBackToBookmarks}
+                    className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold transition-colors cursor-pointer"
+                  >
+                    <ArrowLeft className="w-4 h-4" />
+                    {t('landing.openMyBookmarks')}
+                  </button>
+                </div>
+              ) : (
+                <AuthView
+                  embedded
+                  onAuthenticated={onAuthenticated}
+                  backendVersion={backendVersion}
+                />
+              )}
             </div>
           </div>
         </section>
@@ -274,6 +318,15 @@ export function LandingPage({ onAuthenticated, backendVersion }: LandingPageProp
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+            <article className="rounded-2xl border border-blue-200 dark:border-blue-900/70 bg-blue-50/40 dark:bg-blue-950/20 p-5 shadow-2xs space-y-2.5">
+              <div className="inline-flex p-2 rounded-xl bg-blue-600 text-white">
+                <FileCode2 className="w-5 h-5" />
+              </div>
+              <h3 className="text-sm font-semibold">{t('landing.offlineTitle')}</h3>
+              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                {t('landing.offlineDesc')}
+              </p>
+            </article>
             {FEATURES.map((feat) => {
               const Icon = feat.icon;
               return (

@@ -47,6 +47,12 @@ export const nl: TranslationDict = {
   'landing.featuresTitle': 'Gebouwd voor dagelijkse snelheid',
   'landing.featuresSub':
     'Alles wat je nodig hebt om je web te ordenen — zonder ballast, abonnementen of lock-in.',
+  'landing.offlineTitle': 'Offline Startpagina Exporteren (Statische HTML)',
+  'landing.offlineDesc':
+    'Exporteer één of alle borden als één zelfstandig HTML-bestand met ingesloten iconen en offline zoekfunctie — direct lokaal (file://) te openen.',
+  'landing.backToBookmarks': 'Terug naar bladwijzers',
+  'landing.signedInAs': 'Ingelogd als {username}',
+  'landing.openMyBookmarks': 'Mijn bladwijzers openen',
   'landing.footer':
     '100% Gratis & Open Source (MIT) · Geen advertenties · Geen tracking · Geen e-mail · Gebruikt alleen strikt noodzakelijke sessie- en CSRF-cookies na inloggen.',
 
@@ -61,6 +67,7 @@ export const nl: TranslationDict = {
   'topbar.manageUsers': 'Gebruikers beheren',
   'topbar.refreshIconCache': 'Icooncache vernieuwen',
   'topbar.helpDocs': 'Help & Docs',
+  'topbar.showStartPage': 'Startpagina tonen',
   'topbar.about': 'Over & Disclaimer',
   'topbar.signOut': 'Uitloggen',
   'topbar.exportHtml': 'HTML exporteren',

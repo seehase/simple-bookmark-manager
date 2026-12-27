@@ -45,6 +45,7 @@ export function App() {
     allowIconUrlProxy: boolean;
   }>({ allowIconUploads: false, allowIconUrlProxy: false });
   const [loading, setLoading] = useState(true);
+  const [showStartPage, setShowStartPage] = useState(false);
   const [backendVersion, setBackendVersion] = useState<string>('...');
 
   const applyTheme = useCallback((theme: UserConfig['theme']) => {
@@ -96,6 +97,7 @@ export function App() {
     try {
       await authApi.logout();
     } finally {
+      setShowStartPage(false);
       setUser(null);
     }
   }
@@ -108,11 +110,14 @@ export function App() {
     );
   }
 
-  if (!user) {
+  if (!user || showStartPage) {
     return (
       <I18nProvider>
         <LandingPage
+          currentUser={user}
+          onBackToBookmarks={user ? () => setShowStartPage(false) : undefined}
           onAuthenticated={(authedUser) => {
+            setShowStartPage(false);
             setUser(authedUser);
             setFeatures({
               allowIconUploads: authedUser.role === 'admin',
@@ -139,6 +144,7 @@ export function App() {
           features={features}
           backendVersion={backendVersion}
           onThemeChange={applyTheme}
+          onShowStartPage={() => setShowStartPage(true)}
           onLogout={() => void handleLogout()}
         />
       </AppErrorBoundary>

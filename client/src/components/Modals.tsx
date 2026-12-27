@@ -933,11 +933,14 @@ const GITHUB_REPO_URL = 'https://github.com/seehase/simple-bookmark-manager';
 
 export function AboutModal({
   backendVersion,
+  onShowStartPage,
   onClose,
 }: {
   backendVersion: string;
+  onShowStartPage?: () => void;
   onClose: () => void;
 }) {
+  const { t } = useI18n();
   return (
     <ModalShell title="About SBM" onClose={onClose}>
       <div className="space-y-4 text-sm text-slate-600 dark:text-slate-300">
@@ -983,13 +986,24 @@ export function AboutModal({
           </p>
         </div>
 
-        <div className="flex justify-end pt-2">
+        <div className="flex items-center justify-between gap-2 pt-2">
+          <div>
+            {onShowStartPage && (
+              <button
+                type="button"
+                onClick={onShowStartPage}
+                className="rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 px-3 py-1.5 text-sm font-medium text-slate-700 dark:text-slate-200 cursor-pointer"
+              >
+                {t('topbar.showStartPage')}
+              </button>
+            )}
+          </div>
           <button
             type="button"
             onClick={onClose}
             className="rounded-lg bg-blue-600 hover:bg-blue-700 text-white px-4 py-1.5 text-sm font-medium cursor-pointer"
           >
-            Close
+            {t('common.close')}
           </button>
         </div>
       </div>

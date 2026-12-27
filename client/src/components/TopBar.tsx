@@ -7,6 +7,7 @@ import {
   BookOpen,
   ChevronDown,
   Download,
+  Home,
   Info,
   Link2Off,
   LogOut,
@@ -57,6 +58,7 @@ interface TopBarProps {
   onManageUsers: () => void;
   onRefreshIconCache: () => void;
   onOpenHelp: () => void;
+  onShowStartPage?: () => void;
   onOpenAbout: () => void;
   onLogout: () => void;
   faviconVersion?: number;
@@ -326,6 +328,7 @@ export function TopBar({
   onManageUsers,
   onRefreshIconCache,
   onOpenHelp,
+  onShowStartPage,
   onOpenAbout,
   onLogout,
   faviconVersion = 0,
@@ -580,6 +583,20 @@ export function TopBar({
                   <BookOpen className="w-3.5 h-3.5 text-slate-400" />
                   {t('topbar.helpDocs')}
                 </button>
+                {onShowStartPage && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      onShowStartPage();
+                    }}
+                    className="w-full flex items-center gap-2 px-3 py-2 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                  >
+                    <Home className="w-3.5 h-3.5 text-slate-400" />
+                    {t('topbar.showStartPage')}
+                  </button>
+                )}
                 <button
                   type="button"
                   role="menuitem"
