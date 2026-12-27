@@ -29,6 +29,7 @@ import {
   type WorkspacePayload,
 } from '@sbm/shared';
 import { legalApi, toolsApi, trashApi, workspaceApi, type LegalPageSummary } from '../api/client';
+import { useI18n } from '../i18n';
 import {
   computeBoardReorder,
   computeItemMove,
@@ -55,6 +56,7 @@ import {
 } from './Modals';
 import { TrashDrawer } from './TrashDrawer';
 import { AdminUsersModal } from './AdminUsersModal';
+import { ExportHtmlModal } from './ExportHtmlModal';
 import { HelpDocsModal } from './HelpDocsModal';
 import { UndoToast } from './UndoToast';
 import { InvitesPanel } from './InvitesPanel';
@@ -120,6 +122,7 @@ type ModalState =
   | { kind: 'transfer-list'; list: BookmarkList }
   | { kind: 'manage-users' }
   | { kind: 'help' }
+  | { kind: 'export-html'; boardId: string }
   | { kind: 'settings'; initialTab: SettingsTab }
   | { kind: 'about' };
 
@@ -144,6 +147,7 @@ export function WorkspaceView({
   onThemeChange,
   onLogout,
 }: WorkspaceViewProps) {
+  const { locale, setLocale } = useI18n();
   const allowIconUploads = features?.allowIconUploads ?? user.role === 'admin';
   const allowIconUrlProxy = features?.allowIconUrlProxy ?? user.role === 'admin';
   const [workspace, setWorkspace] = useState<WorkspacePayload | null>(null);
@@ -161,7 +165,7 @@ export function WorkspaceView({
   useEffect(() => {
     let active = true;
     legalApi
-      .list()
+      .list(locale)
       .then((res) => {
         if (active && Array.isArray(res.pages)) {
           setLegalPages(res.pages);
@@ -171,7 +175,13 @@ export function WorkspaceView({
     return () => {
       active = false;
     };
-  }, []);
+  }, [locale]);
+
+  useEffect(() => {
+    if (workspace?.config.language) {
+      setLocale(workspace.config.language);
+    }
+  }, [workspace?.config.language, setLocale]);
   const [overDragId, setOverDragId] = useState<string | null>(null);
   const [faviconVersion, setFaviconVersion] = useState(0);
   const [trashOpen, setTrashOpen] = useState(false);
@@ -937,6 +947,7 @@ export function WorkspaceView({
           onSelectBoard={(boardId) => void handleUpdateConfig({ activeBoardId: boardId })}
           onAddBoard={() => setModal({ kind: 'add-board' })}
           onRenameBoard={(board) => setModal({ kind: 'edit-board', board })}
+          onExportBoardHtml={(board) => setModal({ kind: 'export-html', boardId: board.id })}
           onDeleteBoard={(board) => setModal({ kind: 'confirm-delete-board', board })}
           onAddQuickLink={() => setModal({ kind: 'add-quicklink' })}
           onEditQuickLink={(quickLink) => setModal({ kind: 'edit-quicklink', quickLink })}
@@ -1340,6 +1351,13 @@ export function WorkspaceView({
                   >
                     Export JSON Backup
                   </a>
+                  <button
+                    type="button"
+                    onClick={() => setModal({ kind: 'export-html', boardId: activeBoard.id })}
+                    className="rounded-lg border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 px-3 py-1.5 text-xs font-medium hover:bg-blue-100 dark:hover:bg-blue-900/60 cursor-pointer"
+                  >
+                    Export Offline Start Page
+                  </button>
                 </div>
               </div>
               <div className="pt-2 border-t border-slate-100 dark:border-slate-800">
@@ -1407,6 +1425,15 @@ export function WorkspaceView({
       )}
 
       {modal.kind === 'help' && <HelpDocsModal onClose={() => setModal({ kind: 'none' })} />}
+
+      {modal.kind === 'export-html' && (
+        <ExportHtmlModal
+          boards={workspace.config.boards}
+          initialBoardId={modal.boardId}
+          config={workspace.config}
+          onClose={() => setModal({ kind: 'none' })}
+        />
+      )}
 
       {undoAction && (
         <UndoToast

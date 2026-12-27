@@ -155,6 +155,10 @@ export type SortMode = z.infer<typeof sortModeSchema>;
 export const newBookmarkPositionSchema = z.enum(['top', 'bottom']);
 export type NewBookmarkPosition = z.infer<typeof newBookmarkPositionSchema>;
 
+export const SUPPORTED_LOCALES = ['en', 'de', 'fr', 'es', 'nl'] as const;
+export type SupportedLocale = (typeof SUPPORTED_LOCALES)[number];
+export const localeSchema = z.enum(SUPPORTED_LOCALES);
+
 export const userConfigSchema = z.object({
   schemaVersion: z.literal(1).default(1),
   theme: z.enum(['light', 'dark', 'system']).default('system'),
@@ -166,6 +170,7 @@ export const userConfigSchema = z.object({
   showQuickLinks: z.boolean().default(true),
   sortMode: sortModeSchema.default('manual'),
   newBookmarkPosition: newBookmarkPositionSchema.default('top'),
+  language: localeSchema.default('en'),
   defaultBoardMode: z.enum(['last', 'first']).default('last'),
   searchEngine: searchEngineSchema.default({
     name: 'DuckDuckGo',

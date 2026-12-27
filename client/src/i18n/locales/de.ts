@@ -1,0 +1,120 @@
+import type { TranslationDict } from './en';
+
+export const de: TranslationDict = {
+  // Common
+  'common.cancel': 'Abbrechen',
+  'common.save': 'Speichern',
+  'common.close': 'Schließen',
+  'common.delete': 'Löschen',
+  'common.rename': 'Umbenennen',
+  'common.loading': 'Lädt...',
+  'common.docs': 'Hilfe & Docs',
+  'common.github': 'GitHub',
+  'common.disclaimer': 'Hinweis',
+  'common.language': 'Sprache',
+
+  // Auth
+  'auth.subtitle': 'Simple Bookmark Manager',
+  'auth.description':
+    'Selbst gehosteter visueller Lesezeichen-Manager mit mehreren Boards, Drag & Drop, Schnellzugriffen und Geräte-Synchronisation.',
+  'auth.signIn': 'Anmelden',
+  'auth.createAccount': 'Konto erstellen',
+  'auth.username': 'Benutzername',
+  'auth.password': 'Passwort',
+  'auth.inviteCode': 'Einladungscode',
+  'auth.invitePlaceholder': 'Einladungscode einfügen',
+  'auth.verifying': 'Wird überprüft...',
+  'auth.pleaseWait': 'Bitte warten...',
+  'auth.powNotice': 'Geschützt durch lokalen Proof-of-Work (kein Tracking durch Dritte).',
+  'auth.githubRepo': 'GitHub-Repository',
+
+  // Landing Page
+  'landing.badge': '100% Kostenlos · Open Source · Keine Werbung · Kein Tracking · Ohne E-Mail',
+  'landing.headline': 'Alle deine Lesezeichen auf einem klaren, visuellen Board.',
+  'landing.subheadline':
+    'Schluss mit endlosen Browser-Ordnern. Organisiere deine täglichen Links in Drag-&-Drop-Listen, Boards und Schnellzugriffen — komplett kostenlos, werbefrei, ohne Tracking und ohne E-Mail-Adresse.',
+  'landing.tryDemo': 'Live-Demo testen',
+  'landing.launchDemo': 'Interaktive Demo starten',
+  'landing.viewGithub': 'Auf GitHub ansehen',
+  'landing.bullet1': '100% kostenlos & MIT Open Source',
+  'landing.bullet2': 'Keine Werbung, keine Analyse, kein Tracking',
+  'landing.bullet3': 'Keine E-Mail nötig — nur Benutzername',
+  'landing.bullet4': 'Live-Demo testen — ohne Anmeldung',
+  'landing.previewTitle': 'SBM in Aktion',
+  'landing.previewSub':
+    'Eine schnelle, aufgeräumte Startseite mit Hell- & Dunkelmodus, anpassbarem Spaltenraster und Sofortsuche.',
+  'landing.tryBoardCta': 'Dieses Board direkt in der interaktiven Demo testen',
+  'landing.featuresTitle': 'Gebaut für tägliche Geschwindigkeit',
+  'landing.featuresSub':
+    'Alles, was du für deine Web-Links brauchst — ohne Ballast, Abos oder Lock-in.',
+  'landing.footer':
+    '100% Kostenlos & Open Source (MIT) · Keine Werbung · Kein Tracking · Ohne E-Mail · Verwendet nur technisch notwendige Sitzungs- & CSRF-Cookies nach dem Login.',
+
+  // TopBar & Menu
+  'topbar.searchPlaceholder': 'Lesezeichen suchen oder Enter für Websuche (/)',
+  'topbar.newList': 'Neue Liste',
+  'topbar.quickLinks': 'Schnellzugriff',
+  'topbar.add': 'Neu',
+  'topbar.settings': 'Einstellungen',
+  'topbar.findBrokenLinks': 'Defekte Links prüfen',
+  'topbar.checkingLinks': 'Links werden geprüft...',
+  'topbar.manageUsers': 'Benutzer verwalten',
+  'topbar.refreshIconCache': 'Icon-Cache leeren',
+  'topbar.helpDocs': 'Hilfe & Docs',
+  'topbar.about': 'Über & Hinweis',
+  'topbar.signOut': 'Abmelden',
+  'topbar.exportHtml': 'HTML exportieren',
+
+  // Settings
+  'settings.title': 'Einstellungen',
+  'settings.tabAppearance': 'Darstellung',
+  'settings.tabPreferences': 'Allgemein',
+  'settings.tabImportExport': 'Import / Export',
+  'settings.tabInvites': 'Einladungen',
+  'settings.theme': 'Design',
+  'settings.themeSystem': 'System',
+  'settings.themeLight': 'Hell',
+  'settings.themeDark': 'Dunkel',
+  'settings.columns': 'Desktop-Spalten',
+  'settings.listBorders': 'Listenrahmen anzeigen',
+  'settings.listTitleSize': 'Schriftgröße Listentitel',
+  'settings.bookmarkTitleSize': 'Schriftgröße Lesezeichen',
+  'settings.showQuickLinks': 'Schnellzugriff oben auf allen Boards anzeigen',
+  'settings.sortLinks': 'Alle Links & Schnellzugriffe sortieren',
+  'settings.sortManual': 'Manuell (Drag & Drop)',
+  'settings.sortAsc': 'Alphabetisch (A–Z)',
+  'settings.sortDesc': 'Alphabetisch (Z–A)',
+  'settings.newBookmarkPos': 'Neue Lesezeichen hinzufügen',
+  'settings.posTop': 'Oben in der Liste',
+  'settings.posBottom': 'Unten in der Liste',
+  'settings.openLinksIn': 'Links öffnen in',
+  'settings.openNewTab': 'Neuem Tab',
+  'settings.openCurrentTab': 'Aktuellem Tab',
+  'settings.defaultBoard': 'Start-Board',
+  'settings.boardLast': 'Zuletzt besuchtes Board',
+  'settings.boardFirst': 'Erstes Board',
+  'settings.searchEngine': 'Web-Suchmaschine',
+  'settings.exportOffline': 'Offline-Startseite exportieren',
+
+  // Export Offline HTML Modal
+  'exportHtml.title': 'Offline-Startseite exportieren',
+  'exportHtml.description':
+    'Lädt eine einzelne eigenständige HTML-Datei ohne Menüleiste, Bearbeitungsfunktionen oder externe Abhängigkeiten herunter — sofort lokal (file://) als schnelle Startseite nutzbar.',
+  'exportHtml.scope': 'Umfang',
+  'exportHtml.boardPrefix': 'Board: {title}',
+  'exportHtml.allBoards': 'Alle Boards ({count})',
+  'exportHtml.theme': 'Design',
+  'exportHtml.themeAuto': 'Automatisch (System)',
+  'exportHtml.includeQuickLinks': 'Schnellzugriff-Leiste einbinden',
+  'exportHtml.includeSearch': 'Offline-Filter / Suchleiste einbinden',
+  'exportHtml.embedIcons': 'Zwischengespeicherte Icons einbetten (100% offline)',
+  'exportHtml.openNewTab': 'Links in neuem Tab öffnen',
+  'exportHtml.download': 'HTML herunterladen',
+
+  // Help & Legal
+  'help.title': 'Hilfe & Dokumentation',
+  'help.loading': 'Dokumentation wird geladen...',
+  'help.error': 'Dokumentationsseite konnte nicht geladen werden.',
+  'legal.loading': 'Lädt...',
+  'legal.error': 'Diese rechtliche Seite ist nicht verfügbar.',
+};

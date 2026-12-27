@@ -2,6 +2,7 @@ import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import { BookOpen, ExternalLink, FileText, X } from 'lucide-react';
 import { isSafeHttpUrl } from '@sbm/shared';
 import { docsApi, type DocPageSummary } from '../api/client';
+import { useI18n } from '../i18n';
 
 function renderInlineMarkdown(
   text: string,
@@ -281,6 +282,7 @@ export function HelpDocsModal({
   initialSlug?: string;
   onClose: () => void;
 }) {
+  const { locale, t } = useI18n();
   const [pages, setPages] = useState<DocPageSummary[]>([]);
   const [activeSlug, setActiveSlug] = useState(initialSlug);
   const [content, setContent] = useState('');
@@ -290,7 +292,7 @@ export function HelpDocsModal({
   useEffect(() => {
     let active = true;
     docsApi
-      .list()
+      .list(locale)
       .then((res) => {
         if (active) setPages(res.pages);
       })
@@ -300,19 +302,19 @@ export function HelpDocsModal({
     return () => {
       active = false;
     };
-  }, []);
+  }, [locale]);
 
   useEffect(() => {
     let active = true;
     setLoading(true);
     setError(null);
     docsApi
-      .get(activeSlug)
+      .get(activeSlug, locale)
       .then((res) => {
         if (active) setContent(res.content);
       })
       .catch(() => {
-        if (active) setError('Could not load documentation page.');
+        if (active) setError(t('help.error'));
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -320,7 +322,7 @@ export function HelpDocsModal({
     return () => {
       active = false;
     };
-  }, [activeSlug]);
+  }, [activeSlug, locale, t]);
 
   return (
     <div
@@ -336,7 +338,7 @@ export function HelpDocsModal({
         <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 shrink-0">
           <div className="flex items-center gap-2">
             <BookOpen className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-            <h2 className="text-base font-semibold">Help &amp; Documentation</h2>
+            <h2 className="text-base font-semibold">{t('help.title')}</h2>
           </div>
           <button
             type="button"
@@ -374,7 +376,7 @@ export function HelpDocsModal({
           {/* Rendered Markdown Content */}
           <div className="flex-1 overflow-y-auto p-5">
             {loading ? (
-              <p className="text-xs text-slate-500 py-8 text-center">Loading documentation...</p>
+              <p className="text-xs text-slate-500 py-8 text-center">{t('help.loading')}</p>
             ) : error ? (
               <p role="alert" className="text-xs text-red-600 dark:text-red-400">
                 {error}

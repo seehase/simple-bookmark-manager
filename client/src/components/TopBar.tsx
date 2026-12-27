@@ -6,6 +6,7 @@ import {
   Bookmark,
   BookOpen,
   ChevronDown,
+  Download,
   Info,
   Link2Off,
   LogOut,
@@ -24,6 +25,7 @@ import {
 } from 'lucide-react';
 import type { Board, QuickLink, UserConfig } from '@sbm/shared';
 import { QL_DROPZONE_DND_ID, makeBoardDndId, makeQuickLinkDndId } from '../utils/dndHelpers';
+import { useI18n } from '../i18n';
 import { ItemIcon } from './ItemIcon';
 import type { SettingsTab } from './Modals';
 
@@ -39,6 +41,7 @@ interface TopBarProps {
   onSelectBoard: (boardId: string) => void;
   onAddBoard: () => void;
   onRenameBoard: (board: Board) => void;
+  onExportBoardHtml?: (board: Board) => void;
   onDeleteBoard: (board: Board) => void;
   onAddQuickLink: () => void;
   onEditQuickLink: (ql: QuickLink) => void;
@@ -67,6 +70,7 @@ function SortableBoardTab({
   canDelete,
   onSelect,
   onRename,
+  onExportHtml,
   onDelete,
 }: {
   board: Board;
@@ -74,6 +78,7 @@ function SortableBoardTab({
   canDelete: boolean;
   onSelect: () => void;
   onRename: () => void;
+  onExportHtml?: () => void;
   onDelete: () => void;
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging, isOver } =
@@ -81,6 +86,7 @@ function SortableBoardTab({
       id: makeBoardDndId(board.id),
     });
 
+  const { t } = useI18n();
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuPos, setMenuPos] = useState<{ top: number; left: number } | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
@@ -171,8 +177,23 @@ function SortableBoardTab({
               className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
             >
               <Pencil className="w-3 h-3 text-slate-400" />
-              Rename
+              {t('common.rename')}
             </button>
+            {onExportHtml && (
+              <button
+                type="button"
+                role="menuitem"
+                aria-label={`Export board ${board.title} as offline HTML`}
+                onClick={() => {
+                  setMenuOpen(false);
+                  onExportHtml();
+                }}
+                className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+              >
+                <Download className="w-3 h-3 text-slate-400" />
+                {t('topbar.exportHtml')}
+              </button>
+            )}
             {canDelete && (
               <button
                 type="button"
@@ -185,7 +206,7 @@ function SortableBoardTab({
                 className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 cursor-pointer"
               >
                 <Trash2 className="w-3 h-3" />
-                Delete
+                {t('common.delete')}
               </button>
             )}
           </div>
@@ -289,6 +310,7 @@ export function TopBar({
   onSelectBoard,
   onAddBoard,
   onRenameBoard,
+  onExportBoardHtml,
   onDeleteBoard,
   onAddQuickLink,
   onEditQuickLink,
@@ -310,6 +332,7 @@ export function TopBar({
   isDraggingBookmark = false,
   brokenUrls,
 }: TopBarProps) {
+  const { t } = useI18n();
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
   const linkTarget = config.openLinksInNewTab ? '_blank' : '_self';
@@ -374,6 +397,7 @@ export function TopBar({
                 canDelete={config.boards.length > 1}
                 onSelect={() => onSelectBoard(board.id)}
                 onRename={() => onRenameBoard(board)}
+                onExportHtml={onExportBoardHtml ? () => onExportBoardHtml(board) : undefined}
                 onDelete={() => onDeleteBoard(board)}
               />
             ))}
@@ -487,8 +511,22 @@ export function TopBar({
                   className="w-full flex items-center gap-2 px-3 py-2 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
                 >
                   <Settings className="w-3.5 h-3.5 text-slate-400" />
-                  Settings
+                  {t('topbar.settings')}
                 </button>
+                {onExportBoardHtml && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      onExportBoardHtml(activeBoard);
+                    }}
+                    className="w-full flex items-center gap-2 px-3 py-2 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5 text-slate-400" />
+                    {t('settings.exportOffline')}
+                  </button>
+                )}
                 <button
                   type="button"
                   role="menuitem"
@@ -500,7 +538,7 @@ export function TopBar({
                   className="w-full flex items-center gap-2 px-3 py-2 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50 cursor-pointer"
                 >
                   <Link2Off className="w-3.5 h-3.5 text-slate-400" />
-                  {checkingBrokenLinks ? 'Checking Links...' : 'Find Broken Links'}
+                  {checkingBrokenLinks ? t('topbar.checkingLinks') : t('topbar.findBrokenLinks')}
                 </button>
                 {isAdmin && (
                   <>
@@ -514,7 +552,7 @@ export function TopBar({
                       className="w-full flex items-center gap-2 px-3 py-2 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
                     >
                       <Users className="w-3.5 h-3.5 text-slate-400" />
-                      Manage Users
+                      {t('topbar.manageUsers')}
                     </button>
                     <button
                       type="button"
@@ -526,7 +564,7 @@ export function TopBar({
                       className="w-full flex items-center gap-2 px-3 py-2 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
                     >
                       <RefreshCw className="w-3.5 h-3.5 text-slate-400" />
-                      Refresh Icon Cache
+                      {t('topbar.refreshIconCache')}
                     </button>
                   </>
                 )}
@@ -540,7 +578,7 @@ export function TopBar({
                   className="w-full flex items-center gap-2 px-3 py-2 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
                 >
                   <BookOpen className="w-3.5 h-3.5 text-slate-400" />
-                  Help &amp; Docs
+                  {t('topbar.helpDocs')}
                 </button>
                 <button
                   type="button"

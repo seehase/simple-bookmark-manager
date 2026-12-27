@@ -6,6 +6,7 @@ import {
   ExternalLink,
   FlaskConical,
   FolderKanban,
+  Globe,
   Link2Off,
   Lock,
   Search,
@@ -13,8 +14,9 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
-import type { UserPublic } from '@sbm/shared';
+import type { SupportedLocale, UserPublic } from '@sbm/shared';
 import { legalApi, type LegalPageSummary } from '../api/client';
+import { useI18n } from '../i18n';
 import { AuthView } from './AuthView';
 import { DemoWorkspace } from './DemoWorkspace';
 import { HelpDocsModal } from './HelpDocsModal';
@@ -65,6 +67,7 @@ const FEATURES = [
 ];
 
 export function LandingPage({ onAuthenticated, backendVersion }: LandingPageProps) {
+  const { locale, setLocale, t, locales } = useI18n();
   const [showDemo, setShowDemo] = useState(false);
   const [docsOpen, setDocsOpen] = useState(false);
   const [legalPages, setLegalPages] = useState<LegalPageSummary[]>([]);
@@ -73,7 +76,7 @@ export function LandingPage({ onAuthenticated, backendVersion }: LandingPageProp
   useEffect(() => {
     let active = true;
     legalApi
-      .list()
+      .list(locale)
       .then((res) => {
         if (active && Array.isArray(res.pages)) {
           setLegalPages(res.pages);
@@ -85,7 +88,7 @@ export function LandingPage({ onAuthenticated, backendVersion }: LandingPageProp
     return () => {
       active = false;
     };
-  }, []);
+  }, [locale]);
 
   if (showDemo) {
     return <DemoWorkspace onExitDemo={() => setShowDemo(false)} />;
@@ -109,13 +112,28 @@ export function LandingPage({ onAuthenticated, backendVersion }: LandingPageProp
           </div>
 
           <div className="flex items-center gap-2">
+            <label className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 px-2 py-1 text-xs text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900">
+              <Globe className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+              <select
+                aria-label={t('common.language')}
+                value={locale}
+                onChange={(e) => setLocale(e.target.value as SupportedLocale)}
+                className="bg-transparent text-xs font-medium focus:outline-none cursor-pointer"
+              >
+                {locales.map((loc) => (
+                  <option key={loc.code} value={loc.code}>
+                    {loc.nativeLabel}
+                  </option>
+                ))}
+              </select>
+            </label>
             <button
               type="button"
               onClick={() => setShowDemo(true)}
               className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer"
             >
               <FlaskConical className="w-3.5 h-3.5" />
-              Try Live Demo
+              {t('landing.tryDemo')}
             </button>
             <button
               type="button"
@@ -123,7 +141,7 @@ export function LandingPage({ onAuthenticated, backendVersion }: LandingPageProp
               className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
             >
               <BookOpen className="w-3.5 h-3.5" />
-              Docs
+              {t('common.docs')}
             </button>
             <a
               href="https://github.com/seehase/simple-bookmark-manager"
@@ -131,7 +149,7 @@ export function LandingPage({ onAuthenticated, backendVersion }: LandingPageProp
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
             >
-              GitHub
+              {t('common.github')}
               <ExternalLink className="w-3 h-3" />
             </a>
           </div>
@@ -146,17 +164,15 @@ export function LandingPage({ onAuthenticated, backendVersion }: LandingPageProp
             <div className="lg:col-span-7 space-y-6">
               <div className="inline-flex items-center gap-1.5 rounded-full border border-blue-200 dark:border-blue-900 bg-blue-50 dark:bg-blue-950/50 px-3 py-1 text-xs font-medium text-blue-700 dark:text-blue-300">
                 <Sparkles className="w-3.5 h-3.5" />
-                100% Free · Open Source · No Ads · No Tracking · No Email Required
+                {t('landing.badge')}
               </div>
 
               <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight leading-tight text-slate-900 dark:text-white">
-                All your bookmarks on one clean, visual board.
+                {t('landing.headline')}
               </h1>
 
               <p className="text-base sm:text-lg text-slate-600 dark:text-slate-300 leading-relaxed max-w-2xl">
-                Stop digging through nested browser folders. Arrange your daily links into
-                drag-and-drop lists, boards, and quick links—completely free, with no ads, no
-                tracking, and no email address required.
+                {t('landing.subheadline')}
               </p>
 
               <div className="flex flex-wrap items-center gap-3">
@@ -166,7 +182,7 @@ export function LandingPage({ onAuthenticated, backendVersion }: LandingPageProp
                   className="inline-flex items-center gap-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white px-5 py-2.5 text-sm font-semibold shadow-sm transition-colors cursor-pointer"
                 >
                   <FlaskConical className="w-4 h-4" />
-                  Launch Interactive Demo
+                  {t('landing.launchDemo')}
                 </button>
                 <a
                   href="https://github.com/seehase/simple-bookmark-manager"
@@ -174,21 +190,23 @@ export function LandingPage({ onAuthenticated, backendVersion }: LandingPageProp
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 px-5 py-2.5 text-sm font-semibold transition-colors"
                 >
-                  View on GitHub
+                  {t('landing.viewGithub')}
                   <ExternalLink className="w-4 h-4" />
                 </a>
               </div>
 
               <ul className="grid grid-cols-2 sm:grid-cols-2 gap-2.5 pt-2 text-xs text-slate-600 dark:text-slate-400">
-                {[
-                  '100% free & MIT open source',
-                  'No ads, no analytics, no tracking',
-                  'No email required — username only',
-                  'Try the live demo — no sign-up needed',
-                ].map((bullet) => (
-                  <li key={bullet} className="flex items-center gap-1.5">
+                {(
+                  [
+                    'landing.bullet1',
+                    'landing.bullet2',
+                    'landing.bullet3',
+                    'landing.bullet4',
+                  ] as const
+                ).map((key) => (
+                  <li key={key} className="flex items-center gap-1.5">
                     <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
-                    <span>{bullet}</span>
+                    <span>{t(key)}</span>
                   </li>
                 ))}
               </ul>
@@ -278,10 +296,7 @@ export function LandingPage({ onAuthenticated, backendVersion }: LandingPageProp
       </main>
 
       <footer className="border-t border-slate-200 dark:border-slate-800 bg-white/80 dark:bg-slate-900/80 py-4 px-4 text-center text-xs text-slate-500 dark:text-slate-400 space-y-1.5">
-        <p>
-          100% Free &amp; Open Source (MIT) · No Ads · No Tracking · No Email Required · Uses only
-          strictly necessary session &amp; CSRF cookies when signed in.
-        </p>
+        <p>{t('landing.footer')}</p>
         {legalPages.length > 0 && (
           <div className="flex items-center justify-center gap-4">
             {legalPages.map((p) => (

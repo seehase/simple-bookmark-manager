@@ -4,7 +4,7 @@
 >
 > Uses only strictly necessary first-party session & CSRF cookies when signed in — zero analytics, zero third-party cookies.
 
-**DEMO** at https://simple-bookmark-manager.de/
+**DEMO** at <https://simple-bookmark-manager.de/>
 
 A fast, self-hosted visual bookmark manager and start page built with **Node.js, Express, React, TypeScript, Tailwind CSS, and `@dnd-kit`**. Organize links into multi-board, column-stacked lists with drag-and-drop, quick links, instant search, favicons/emojis/icons, and simple per-user JSON persistence on a mounted Docker volume.
 
@@ -12,6 +12,8 @@ A fast, self-hosted visual bookmark manager and start page built with **Node.js,
 
 ## Features
 
+- **Offline Start Page Export (Static HTML)**: Export any single board or all boards as a **self-contained, single-file HTML start page** (`file://`-ready) with embedded base64/SVG icons, optional Quick Links and offline search filter, light/dark theme, and zero external dependencies or edit chrome.
+- **Multi-Language Support (`en`, `de`, `fr`, `es`, `nl`)**: Built-in extensible localization for the UI, Help & Docs, and optional Legal pages, selectable in user preferences or on the landing page.
 - **Multi-Board Tabs**: Separate workspaces (e.g., *Home*, *Work*, *Homelab*) in the top bar with drag-and-drop tab reordering and **Move / Copy List** across boards.
 - **True Column-Stacked Responsive Layout**: Lists stack tightly in 1–6 configurable columns on desktop and collapse cleanly on tablet and mobile.
 - **Full Drag & Drop**:

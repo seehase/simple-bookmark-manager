@@ -24,20 +24,20 @@ describe('LandingPage & DemoWorkspace', () => {
           { status: 200 },
         );
       }
-      if (url === '/api/legal') {
-        return new Response(
-          JSON.stringify({
-            pages: [{ slug: 'impressum', title: 'Impressum' }],
-          }),
-          { status: 200 },
-        );
-      }
-      if (url === '/api/legal/impressum') {
+      if (url.startsWith('/api/legal/impressum')) {
         return new Response(
           JSON.stringify({
             slug: 'impressum',
             title: 'Impressum',
             content: '# Impressum\n\nExample Operator',
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.startsWith('/api/legal')) {
+        return new Response(
+          JSON.stringify({
+            pages: [{ slug: 'impressum', title: 'Impressum' }],
           }),
           { status: 200 },
         );

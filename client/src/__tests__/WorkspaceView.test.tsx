@@ -28,6 +28,7 @@ function makeWorkspace(): WorkspacePayload {
       showQuickLinks: true,
       sortMode: 'manual',
       newBookmarkPosition: 'top',
+      language: 'en',
       defaultBoardMode: 'last',
       searchEngine: { name: 'DuckDuckGo', urlTemplate: 'https://duckduckgo.com/?q=%s' },
       quickLinks: [

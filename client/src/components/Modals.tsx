@@ -9,9 +9,11 @@ import {
   type NewBookmarkPosition,
   type SearchEngine,
   type SortMode,
+  type SupportedLocale,
   type UserConfig,
 } from '@sbm/shared';
 import { ApiError, toolsApi } from '../api/client';
+import { useI18n } from '../i18n';
 import { ItemIcon } from './ItemIcon';
 
 const COLOR_SWATCHES = [
@@ -627,6 +629,7 @@ export function SettingsModal({
   importExportSection?: ReactNode;
   invitesSection?: ReactNode;
 }) {
+  const { t, locales } = useI18n();
   const [tab, setTab] = useState<SettingsTab>(initialTab);
   const [theme, setTheme] = useState(config.theme);
   const [columnCount, setColumnCount] = useState(config.columnCount);
@@ -640,6 +643,7 @@ export function SettingsModal({
   const [newBookmarkPosition, setNewBookmarkPosition] = useState<NewBookmarkPosition>(
     config.newBookmarkPosition ?? 'top',
   );
+  const [language, setLanguage] = useState<SupportedLocale>(config.language ?? 'en');
   const [openLinksInNewTab, setOpenLinksInNewTab] = useState(config.openLinksInNewTab);
   const [defaultBoardMode, setDefaultBoardMode] = useState<UserConfig['defaultBoardMode']>(
     config.defaultBoardMode,
@@ -657,6 +661,7 @@ export function SettingsModal({
       showQuickLinks,
       sortMode,
       newBookmarkPosition,
+      language,
       openLinksInNewTab,
       defaultBoardMode,
       searchEngine,
@@ -665,29 +670,29 @@ export function SettingsModal({
   }
 
   return (
-    <ModalShell title="Settings" onClose={onClose}>
+    <ModalShell title={t('settings.title')} onClose={onClose}>
       <div className="flex rounded-lg bg-slate-100 dark:bg-slate-800 p-1 mb-4" role="tablist">
         {(
           [
-            { id: 'appearance', label: 'Appearance' },
-            { id: 'preferences', label: 'Preferences' },
-            { id: 'import-export', label: 'Import / Export' },
-            { id: 'invites', label: 'Invites' },
+            { id: 'appearance', label: t('settings.tabAppearance') },
+            { id: 'preferences', label: t('settings.tabPreferences') },
+            { id: 'import-export', label: t('settings.tabImportExport') },
+            { id: 'invites', label: t('settings.tabInvites') },
           ] as const
-        ).map((t) => (
+        ).map((tabItem) => (
           <button
-            key={t.id}
+            key={tabItem.id}
             type="button"
             role="tab"
-            aria-selected={tab === t.id}
-            onClick={() => setTab(t.id)}
+            aria-selected={tab === tabItem.id}
+            onClick={() => setTab(tabItem.id)}
             className={`flex-1 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer ${
-              tab === t.id
+              tab === tabItem.id
                 ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-2xs'
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
             }`}
           >
-            {t.label}
+            {tabItem.label}
           </button>
         ))}
       </div>
@@ -774,10 +779,31 @@ export function SettingsModal({
           <div className="space-y-3.5">
             <div>
               <label
+                htmlFor="set-language"
+                className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1"
+              >
+                {t('common.language')}
+              </label>
+              <select
+                id="set-language"
+                value={language}
+                onChange={(e) => setLanguage(e.target.value as SupportedLocale)}
+                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-1.5 text-sm"
+              >
+                {locales.map((loc) => (
+                  <option key={loc.code} value={loc.code}>
+                    {loc.nativeLabel}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label
                 htmlFor="set-sort"
                 className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1"
               >
-                Sort all links &amp; quick links
+                {t('settings.sortLinks')}
               </label>
               <select
                 id="set-sort"
