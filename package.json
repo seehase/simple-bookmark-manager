@@ -35,7 +35,7 @@
     "@vitest/coverage-v8": "^5.1.2",
     "concurrently": "^9.1.2",
     "eslint": "^9.22.0",
-    "eslint-plugin-react-hooks": "^5.2.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-refresh": "^0.5.8",
     "jsdom": "^31.3.0",
     "markdownlint-cli2": "^0.25.0",
@@ -43,7 +43,7 @@
     "supertest": "^7.0.0",
     "@types/supertest": "^6.0.2",
     "tsx": "^4.19.3",
-    "typescript": "^5.8.2",
+    "typescript": "^7.1.2",
     "typescript-eslint": "^8.26.1",
     "vitest": "^5.1.2"
   }
