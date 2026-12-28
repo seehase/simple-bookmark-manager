@@ -175,7 +175,7 @@ function mockWorkspaceFetch(ws: WorkspacePayload) {
       return new Response(JSON.stringify({ board: newBoard, config: ws.config }), { status: 201 });
     }
     if (url.startsWith('/api/boards/') && method === 'PATCH') {
-      const boardId = url.split('/').pop()!;
+      const boardId = url.split('/').pop() ?? '';
       const body = JSON.parse(String(init?.body));
       ws.config.boards = ws.config.boards.map((b) => (b.id === boardId ? { ...b, ...body } : b));
       const board = ws.config.boards.find((b) => b.id === boardId);
@@ -185,7 +185,7 @@ function mockWorkspaceFetch(ws: WorkspacePayload) {
       return new Response(JSON.stringify({ items: trashItems }), { status: 200 });
     }
     if (url.startsWith('/api/trash/') && url.endsWith('/restore') && method === 'POST') {
-      const entryId = url.split('/')[3]!;
+      const entryId = url.split('/')[3] ?? '';
       const idx = trashItems.findIndex((e) => e.id === entryId);
       if (idx !== -1) {
         const entry = trashItems.splice(idx, 1)[0] as {
@@ -200,7 +200,7 @@ function mockWorkspaceFetch(ws: WorkspacePayload) {
       return new Response(JSON.stringify({ workspace: ws }), { status: 200 });
     }
     if (url.startsWith('/api/trash/') && method === 'DELETE') {
-      const entryId = url.split('/').pop()!;
+      const entryId = url.split('/').pop() ?? '';
       const idx = trashItems.findIndex((e) => e.id === entryId);
       if (idx !== -1) trashItems.splice(idx, 1);
       return new Response(JSON.stringify({ ok: true }), { status: 200 });
@@ -210,7 +210,7 @@ function mockWorkspaceFetch(ws: WorkspacePayload) {
       return new Response(JSON.stringify({ ok: true }), { status: 200 });
     }
     if (url.startsWith('/api/boards/') && method === 'DELETE') {
-      const boardId = url.split('/').pop()!;
+      const boardId = url.split('/').pop() ?? '';
       const removed = ws.config.boards.find((b) => b.id === boardId);
       if (removed) {
         trashItems.unshift({
@@ -240,7 +240,7 @@ function mockWorkspaceFetch(ws: WorkspacePayload) {
       return new Response(JSON.stringify({ list: newList, config: ws.config }), { status: 201 });
     }
     if (url.startsWith('/api/lists/') && url.endsWith('/transfer') && method === 'POST') {
-      const listId = url.split('/')[3]!;
+      const listId = url.split('/')[3] ?? '';
       const body = JSON.parse(String(init?.body)) as {
         targetBoardId: string;
         mode: 'move' | 'copy';
@@ -270,15 +270,15 @@ function mockWorkspaceFetch(ws: WorkspacePayload) {
       return new Response(JSON.stringify({ list: copied, config: ws.config }), { status: 201 });
     }
     if (url.startsWith('/api/lists/') && method === 'PATCH') {
-      const listId = url.split('/').pop()!;
+      const listId = url.split('/').pop() ?? '';
       const patch = JSON.parse(String(init?.body));
       ws.lists[listId] = { ...ws.lists[listId], ...patch };
       return new Response(JSON.stringify({ list: ws.lists[listId] }), { status: 200 });
     }
     if (url.includes('/items/') && method === 'DELETE') {
       const parts = url.split('/');
-      const listId = parts[3]!;
-      const itemId = parts[5]!;
+      const listId = parts[3] ?? '';
+      const itemId = parts[5] ?? '';
       const list = ws.lists[listId];
       const removed = list.items.find((it) => it.id === itemId);
       if (removed) {
@@ -295,7 +295,7 @@ function mockWorkspaceFetch(ws: WorkspacePayload) {
       return new Response(JSON.stringify({ list: ws.lists[listId] }), { status: 200 });
     }
     if (url.startsWith('/api/lists/') && method === 'DELETE') {
-      const listId = url.split('/').pop()!;
+      const listId = url.split('/').pop() ?? '';
       delete ws.lists[listId];
       ws.config.boards = ws.config.boards.map((b) => ({
         ...b,
@@ -337,7 +337,8 @@ describe('WorkspaceView', () => {
     const searchInput = screen.getByLabelText(/Search bookmarks or web/i);
     fireEvent.change(searchInput, { target: { value: 'Hacker' } });
     expect(screen.queryByText('MDN')).toBeNull();
-    fireEvent.submit(searchInput.closest('form')!);
+    const searchForm = searchInput.closest('form');
+    if (searchForm) fireEvent.submit(searchForm);
     expect(openSpy).toHaveBeenCalledWith(
       'https://duckduckgo.com/?q=Hacker',
       '_blank',
@@ -348,7 +349,8 @@ describe('WorkspaceView', () => {
     // Add bookmark with icon picker & invalid URL rejection
     fireEvent.click(screen.getByLabelText(/Add bookmark to Dev/i));
     fireEvent.change(screen.getByLabelText(/^URL$/i), { target: { value: 'javascript:alert(1)' } });
-    fireEvent.submit(screen.getByLabelText(/^URL$/i).closest('form')!);
+    const urlForm = screen.getByLabelText(/^URL$/i).closest('form');
+    if (urlForm) fireEvent.submit(urlForm);
     expect(screen.getByRole('alert').textContent).toMatch(/http/i);
 
     fireEvent.change(screen.getByLabelText(/^URL$/i), { target: { value: 'https://react.dev' } });
@@ -594,7 +596,8 @@ describe('WorkspaceView', () => {
   it('supports keyboard navigation (/, arrows, Enter, Esc), bookmarklet capture, and Fetch Title', async () => {
     const ws = makeWorkspace();
     const fetchMock = mockWorkspaceFetch(ws);
-    const origImpl = fetchMock.getMockImplementation()!;
+    const origImpl = fetchMock.getMockImplementation();
+    if (!origImpl) throw new Error('Expected mock implementation');
     fetchMock.mockImplementation(async (input, init) => {
       const url = String(input);
       if (url.startsWith('/api/metadata?')) {
@@ -645,7 +648,8 @@ describe('WorkspaceView', () => {
     fireEvent.keyDown(window, { key: 'ArrowDown' });
     fireEvent.keyDown(window, { key: 'ArrowUp' });
     fireEvent.keyDown(window, { key: 'ArrowDown' });
-    fireEvent.submit(searchInput.closest('form')!);
+    const searchForm = searchInput.closest('form');
+    if (searchForm) fireEvent.submit(searchForm);
     expect(openSpy).toHaveBeenCalledWith(
       'https://developer.mozilla.org',
       '_blank',

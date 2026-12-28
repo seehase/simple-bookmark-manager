@@ -20,9 +20,10 @@ describe('ItemIcon', () => {
 
     const img = container.querySelector('img');
     expect(img).toBeTruthy();
-    expect(img?.getAttribute('src')).toBe(`/api/user-icons/${iconId}`);
+    if (!img) return;
+    expect(img.getAttribute('src')).toBe(`/api/user-icons/${iconId}`);
 
-    fireEvent.error(img!);
+    fireEvent.error(img);
     expect(container.querySelector('img')).toBeNull();
     expect(container.textContent).toBe('B');
   });
@@ -39,11 +40,12 @@ describe('ItemIcon', () => {
 
     const img = container.querySelector('img');
     expect(img).toBeTruthy();
-    expect(img?.getAttribute('src')).toBe(
+    if (!img) return;
+    expect(img.getAttribute('src')).toBe(
       `/api/user-icons/proxy?url=${encodeURIComponent(iconUrl)}`,
     );
 
-    fireEvent.error(img!);
+    fireEvent.error(img);
     expect(container.querySelector('img')).toBeNull();
     expect(container.textContent).toBe('G');
   });

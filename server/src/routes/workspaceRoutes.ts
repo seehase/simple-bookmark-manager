@@ -18,7 +18,7 @@ import {
 import { type Response, Router } from 'express';
 import { z } from 'zod';
 import type { AuthService } from '../auth/authService.js';
-import { type AuthenticatedRequest, createRequireAuth } from '../auth/middleware.js';
+import { type AuthenticatedRequest, createRequireAuth, getAuthUser } from '../auth/middleware.js';
 import type { AppConfig } from '../config.js';
 import type { UserStorageService } from '../storage/userStorage.js';
 
@@ -108,7 +108,7 @@ export function createWorkspaceRouter(
 
   // GET /api/workspace — full config + lists with ETag / 304 support
   router.get('/workspace', async (req: AuthenticatedRequest, res: Response) => {
-    const userId = req.user!.id;
+    const userId = getAuthUser(req).id;
     let result = await storage.readWorkspace(userId);
     if (!result) {
       await storage.withLock(`user:${userId}`, () => storage.seedStarterWorkspace(userId));
@@ -137,7 +137,7 @@ export function createWorkspaceRouter(
       return;
     }
 
-    const userId = req.user!.id;
+    const userId = getAuthUser(req).id;
     const updated = await storage.withLock(`user:${userId}`, async () => {
       const current = await storage.readUserConfig(userId);
       if (!current) return null;
@@ -184,7 +184,7 @@ export function createWorkspaceRouter(
       return;
     }
 
-    const userId = req.user!.id;
+    const userId = getAuthUser(req).id;
     const result = await storage.withLock(`user:${userId}`, async () => {
       const current = await storage.readUserConfig(userId);
       if (!current) return null;
@@ -232,7 +232,7 @@ export function createWorkspaceRouter(
       return;
     }
 
-    const userId = req.user!.id;
+    const userId = getAuthUser(req).id;
     const result = await storage.withLock(`user:${userId}`, async () => {
       const current = await storage.readUserConfig(userId);
       if (!current) return null;
@@ -271,7 +271,7 @@ export function createWorkspaceRouter(
       return;
     }
 
-    const userId = req.user!.id;
+    const userId = getAuthUser(req).id;
     const result = await storage.withLock(`user:${userId}`, async () => {
       const current = await storage.readUserConfig(userId);
       if (!current) return null;
@@ -330,7 +330,7 @@ export function createWorkspaceRouter(
       return;
     }
 
-    const userId = req.user!.id;
+    const userId = getAuthUser(req).id;
     const result = await storage.withLock(`user:${userId}`, async () => {
       const current = await storage.readUserConfig(userId);
       if (!current) return null;
@@ -403,7 +403,7 @@ export function createWorkspaceRouter(
     }
 
     const { sourceListId, targetListId, itemId, targetIndex } = parsed.data;
-    const userId = req.user!.id;
+    const userId = getAuthUser(req).id;
 
     const result = await storage.withLock(`user:${userId}`, async () => {
       const source = await storage.readList(userId, sourceListId);
@@ -454,7 +454,7 @@ export function createWorkspaceRouter(
       return;
     }
 
-    const userId = req.user!.id;
+    const userId = getAuthUser(req).id;
     const { targetBoardId, mode, targetColumnIndex } = parsed.data;
 
     const result = await storage.withLock(`user:${userId}`, async () => {
@@ -540,7 +540,7 @@ export function createWorkspaceRouter(
       return;
     }
 
-    const userId = req.user!.id;
+    const userId = getAuthUser(req).id;
     const result = await storage.withLock(`user:${userId}`, async () => {
       const existing = await storage.readList(userId, listId);
       if (!existing) return null;
@@ -585,7 +585,7 @@ export function createWorkspaceRouter(
       return;
     }
 
-    const userId = req.user!.id;
+    const userId = getAuthUser(req).id;
     const result = await storage.withLock(`user:${userId}`, async () => {
       const existingList = await storage.readList(userId, listId);
       const deleted = await storage.deleteList(userId, listId);
@@ -645,7 +645,7 @@ export function createWorkspaceRouter(
         return;
       }
 
-      const userId = req.user!.id;
+      const userId = getAuthUser(req).id;
       const result = await storage.withLock(`user:${userId}`, async () => {
         const existingList = await storage.readList(userId, listId);
         if (!existingList) return null;
@@ -676,7 +676,7 @@ export function createWorkspaceRouter(
 
   // GET /api/trash — list all soft-deleted bookmarks, lists, and boards for the current user
   router.get('/trash', async (req: AuthenticatedRequest, res: Response) => {
-    const items = await storage.readTrash(req.user!.id);
+    const items = await storage.readTrash(getAuthUser(req).id);
     res.json({ items });
   });
 
@@ -694,7 +694,7 @@ export function createWorkspaceRouter(
     }
     const target = parsedTarget.data ?? {};
 
-    const userId = req.user!.id;
+    const userId = getAuthUser(req).id;
     const restored = await storage.withLock(`user:${userId}`, async () => {
       const trash = await storage.readTrash(userId);
       const idx = trash.findIndex((e) => e.id === entryId);
@@ -850,7 +850,7 @@ export function createWorkspaceRouter(
       return;
     }
 
-    const userId = req.user!.id;
+    const userId = getAuthUser(req).id;
     const deleted = await storage.withLock(`user:${userId}`, async () => {
       const trash = await storage.readTrash(userId);
       const next = trash.filter((e) => e.id !== entryId);
@@ -868,7 +868,7 @@ export function createWorkspaceRouter(
 
   // DELETE /api/trash — empty Trash for current user
   router.delete('/trash', async (req: AuthenticatedRequest, res: Response) => {
-    const userId = req.user!.id;
+    const userId = getAuthUser(req).id;
     await storage.withLock(`user:${userId}`, () => storage.writeTrash(userId, []));
     res.json({ ok: true });
   });

@@ -7,6 +7,7 @@ import {
   type AuthenticatedRequest,
   clearSessionCookie,
   createRequireAuth,
+  getAuthUser,
   issueCsrfToken,
   setSessionCookie,
 } from '../auth/middleware.js';
@@ -203,15 +204,15 @@ export function createAuthRouter(authService: AuthService, config: AppConfig): R
 
   // Invite management for registered users
   router.get('/invites', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
-    const invites = await authService.listInvites(req.user!);
+    const invites = await authService.listInvites(getAuthUser(req));
     res.json({ invites });
   });
 
   router.post('/invites', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
-    const result = await authService.createInvite(req.user!);
+    const result = await authService.createInvite(getAuthUser(req));
     logger.info('Invite code created', {
       inviteId: result.invite.id,
-      createdBy: req.user!.id,
+      createdBy: getAuthUser(req).id,
     });
     res.status(201).json(result);
   });
@@ -225,7 +226,7 @@ export function createAuthRouter(authService: AuthService, config: AppConfig): R
         res.status(400).json({ error: 'Invalid invite ID' });
         return;
       }
-      const revoked = await authService.revokeInvite(req.user!, inviteId);
+      const revoked = await authService.revokeInvite(getAuthUser(req), inviteId);
       if (!revoked) {
         res.status(404).json({ error: 'Invite not found' });
         return;

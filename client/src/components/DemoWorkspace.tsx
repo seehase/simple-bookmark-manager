@@ -269,8 +269,8 @@ export function DemoWorkspace({ onExitDemo }: DemoWorkspaceProps) {
             (it) =>
               it.title.toLowerCase().includes(normalizedQuery) ||
               it.url.toLowerCase().includes(normalizedQuery) ||
-              (it.notes && it.notes.toLowerCase().includes(normalizedQuery)) ||
-              (it.tags && it.tags.some((t) => t.toLowerCase().includes(normalizedQuery))),
+              it.notes?.toLowerCase().includes(normalizedQuery) ||
+              it.tags?.some((t) => t.toLowerCase().includes(normalizedQuery)),
           )
         : list.items;
     }

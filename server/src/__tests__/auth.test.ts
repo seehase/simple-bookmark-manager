@@ -198,7 +198,9 @@ describe('Authentication, Sessions & Invite Mode API', () => {
     const expCode = expInv.body.inviteCode as string;
     const expId = expInv.body.invite.id as string;
     const allInvites = await storage.readInvites();
-    const expRecord = allInvites.find((i) => i.id === expId)!;
+    const expRecord = allInvites.find((i) => i.id === expId);
+    expect(expRecord).toBeDefined();
+    if (!expRecord) return;
     expRecord.expiresAt = Date.now() - 1000;
     await storage.writeInvites(allInvites);
 
@@ -327,7 +329,9 @@ describe('Authentication, Sessions & Invite Mode API', () => {
 
     // Backdate dormant_user's lastActiveAt by 120 days and prune inactive >= 90 days
     const storedUsers = await storage.readUsers();
-    const targetDormant = storedUsers.find((u) => u.id === dormantId)!;
+    const targetDormant = storedUsers.find((u) => u.id === dormantId);
+    expect(targetDormant).toBeDefined();
+    if (!targetDormant) return;
     targetDormant.lastActiveAt = new Date(Date.now() - 120 * 24 * 60 * 60 * 1000).toISOString();
     await storage.writeUsers(storedUsers);
 

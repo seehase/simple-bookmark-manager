@@ -17,7 +17,7 @@ import { rateLimit } from 'express-rate-limit';
 import { Jimp } from 'jimp';
 import { z } from 'zod';
 import type { AuthService } from '../auth/authService.js';
-import { type AuthenticatedRequest, createRequireAuth } from '../auth/middleware.js';
+import { type AuthenticatedRequest, createRequireAuth, getAuthUser } from '../auth/middleware.js';
 import type { AppConfig } from '../config.js';
 import {
   assertPublicHostname,
@@ -619,7 +619,7 @@ export function createToolsRouter(
       return;
     }
 
-    const userId = req.user!.id;
+    const userId = getAuthUser(req).id;
     const iconId = crypto.randomUUID();
     const saved = await storage.withLock(`user:${userId}`, async () => {
       const existingCount = await storage.countUserIcons(userId);
@@ -685,7 +685,7 @@ export function createToolsRouter(
       res.status(400).json({ error: 'Invalid icon ID' });
       return;
     }
-    const icon = await storage.readUserIcon(req.user!.id, iconId);
+    const icon = await storage.readUserIcon(getAuthUser(req).id, iconId);
     if (!icon) {
       res.status(404).json({ error: 'Icon not found' });
       return;
@@ -762,7 +762,7 @@ export function createToolsRouter(
 
   // GET /api/export/static-html — self-contained offline start page HTML for one board or all boards
   router.get('/export/static-html', async (req: AuthenticatedRequest, res: Response) => {
-    const userId = req.user!.id;
+    const userId = getAuthUser(req).id;
     const result = await storage.readWorkspace(userId);
     if (!result) {
       res.status(404).json({ error: 'Workspace not found' });
@@ -803,7 +803,7 @@ export function createToolsRouter(
   // GET /api/export?format=json|html
   router.get('/export', async (req: AuthenticatedRequest, res: Response) => {
     const format = String(req.query.format ?? 'json').toLowerCase();
-    const userId = req.user!.id;
+    const userId = getAuthUser(req).id;
     const result = await storage.readWorkspace(userId);
     if (!result) {
       res.status(404).json({ error: 'Workspace not found' });
@@ -832,7 +832,7 @@ export function createToolsRouter(
       return;
     }
 
-    const userId = req.user!.id;
+    const userId = getAuthUser(req).id;
     let importedBoards: ParsedImportBoard[] = [];
 
     if (parsed.data.format === 'html') {
@@ -918,9 +918,10 @@ export function createToolsRouter(
             const list: BookmarkList = {
               id: crypto.randomUUID(),
               title: group.title,
-              color: /^#[0-9a-fA-F]{6}$/.test(group.color ?? '')
-                ? group.color!
-                : IMPORT_COLORS[addedLists % IMPORT_COLORS.length],
+              color:
+                group.color && /^#[0-9a-fA-F]{6}$/.test(group.color)
+                  ? group.color
+                  : IMPORT_COLORS[addedLists % IMPORT_COLORS.length],
               icon: { type: 'auto', value: '' },
               collapsed: false,
               items,
@@ -959,9 +960,10 @@ export function createToolsRouter(
             const list: BookmarkList = {
               id: crypto.randomUUID(),
               title: group.title,
-              color: /^#[0-9a-fA-F]{6}$/.test(group.color ?? '')
-                ? group.color!
-                : IMPORT_COLORS[addedLists % IMPORT_COLORS.length],
+              color:
+                group.color && /^#[0-9a-fA-F]{6}$/.test(group.color)
+                  ? group.color
+                  : IMPORT_COLORS[addedLists % IMPORT_COLORS.length],
               icon: { type: 'auto', value: '' },
               collapsed: false,
               items,

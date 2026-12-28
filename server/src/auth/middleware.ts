@@ -9,6 +9,13 @@ export interface AuthenticatedRequest extends Request {
   sessionToken?: string;
 }
 
+export function getAuthUser(req: AuthenticatedRequest): UserPublic {
+  if (!req.user) {
+    throw new Error('Authenticated user missing on request');
+  }
+  return req.user;
+}
+
 export function getSessionCookieName(config: AppConfig): string {
   return config.cookieSecure ? '__Host-sid' : 'sbm_sid';
 }
