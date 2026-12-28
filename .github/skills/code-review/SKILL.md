@@ -1,5 +1,4 @@
 ---
-
 name: code-review
 description: Perform a thorough code, security, testing, and documentation review for SBM (SimpleBookmarkManager) changes before merging or committing.
 ---
@@ -19,7 +18,7 @@ npm run test:coverage
 npm run build
 ```
 
-- **Linting**: Both code (`eslint` / `prettier`) and Markdown (`markdownlint-cli2`) pass with zero errors.
+- **Linting**: Code and Markdown checks (`biome check .`) pass with zero errors.
 - **Coverage**: Overall and changed-module coverage meets or exceeds **80%** (`lines`, `statements`, `functions`, `branches`).
 
 ## 2. Security Checklist

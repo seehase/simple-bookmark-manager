@@ -1,5 +1,4 @@
 ---
-
 name: implement-feature
 description: End-to-end guide and guardrails for implementing new features in SBM (SimpleBookmarkManager).
 ---

@@ -26,7 +26,7 @@
 
 ## Linting, Testing & Coverage
 
-SBM enforces code linting (ESLint + Prettier), Markdown linting (`markdownlint-cli2`), TypeScript strict type-checking, and **≥ 80% test coverage** across `lines`, `statements`, `functions`, and `branches`:
+SBM enforces code and Markdown linting/formatting (Biome), TypeScript strict type-checking, and **≥ 80% test coverage** across `lines`, `statements`, `functions`, and `branches`:
 
 ```bash
 npm run lint

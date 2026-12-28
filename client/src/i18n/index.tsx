@@ -1,5 +1,3 @@
-/* eslint-disable react-refresh/only-export-components */
-
 import { SUPPORTED_LOCALES, type SupportedLocale } from '@sbm/shared';
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from 'react';
 import { de } from './locales/de';
