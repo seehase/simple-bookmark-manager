@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.3.2](https://github.com/seehase/simple-bookmark-manager/compare/simple-bookmark-manager-v1.3.1...simple-bookmark-manager-v1.3.2) (2026-12-28)
+
+
+### Bug Fixes
+
+* dependency updates ([f5bcca4](https://github.com/seehase/simple-bookmark-manager/commit/f5bcca48dc3627f2d1d6eefdc0cbeca4551de378))
+* **deps:** upgrade to TypeScript 7, Express 5, Biome, and latest dependencies ([f231a16](https://github.com/seehase/simple-bookmark-manager/commit/f231a1624359ad3431498bcb2edfe756c557b05d))
+* Upgrade to TS7 ([d4c2324](https://github.com/seehase/simple-bookmark-manager/commit/d4c2324d50f0c5e993df850721547232d5ccc816))
+
 ## [1.3.1](https://github.com/seehase/simple-bookmark-manager/compare/simple-bookmark-manager-v1.3.0...simple-bookmark-manager-v1.3.1) (2026-12-27)
 
 ### Bug Fixes
