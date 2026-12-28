@@ -879,7 +879,7 @@ export function WorkspaceView({
           const colIdx = activeBoard.columns.findIndex((c) => c.includes(parsedOver.listId));
           await handleRestoreTrash(entry, {
             targetBoardId: activeBoard.id,
-            targetColumnIndex: colIdx >= 0 ? colIdx : 0,
+            targetColumnIndex: Math.max(colIdx, 0),
           });
         }
       }

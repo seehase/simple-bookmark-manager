@@ -282,7 +282,7 @@ export function AuthView({ onAuthenticated, backendVersion, embedded = false }: 
               className="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
             />
           </div>
-          {strength && strength.label && (
+          {strength?.label && (
             <p className={`mt-1 text-xs ${strength.colorClass}`}>{strength.label}</p>
           )}
         </div>

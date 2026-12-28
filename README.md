@@ -79,7 +79,7 @@ Pre-configured IDE run configurations loading `.env.local` are included for:
 | Command                 | Description                                                                 |
 | :---------------------- | :-------------------------------------------------------------------------- |
 | `npm run dev`           | Run backend (`127.0.0.1:3333`) and frontend (`127.0.0.1:5173`) concurrently |
-| `npm run lint`          | Run ESLint, Prettier check, and `markdownlint-cli2`                         |
+| `npm run lint`          | Run Biome lint and formatting checks (code + Markdown)                      |
 | `npm run lint:fix`      | Auto-fix lint and formatting issues                                         |
 | `npm run typecheck`     | Run TypeScript type checks across `shared`, `server`, and `client`          |
 | `npm run test`          | Run Vitest unit & integration tests (no Docker required)                    |

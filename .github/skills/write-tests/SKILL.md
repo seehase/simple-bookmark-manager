@@ -1,5 +1,4 @@
 ---
-
 name: write-tests
 description: Patterns and rules for writing unit and integration tests in SBM (SimpleBookmarkManager) with >= 80% coverage.
 ---

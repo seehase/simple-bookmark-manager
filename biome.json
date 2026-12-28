@@ -15,7 +15,8 @@
       "!data-local",
       "!.vscode",
       "!package-lock.json",
-      "!**/*.d.ts"
+      "!**/*.d.ts",
+      "!CHANGELOG.md"
     ]
   },
   "formatter": {
@@ -36,11 +37,22 @@
       "tailwindDirectives": true
     }
   },
+  "markdown": {
+    "parser": {
+      "frontmatter": true
+    }
+  },
   "linter": {
     "enabled": true,
     "rules": {
       "a11y": {
         "noAutofocus": "off"
+      },
+      "nursery": {
+        "useConsistentHeadingLevel": "error",
+        "useFencedCodeLanguage": "error",
+        "useSingleTopLevelHeading": "error",
+        "useTopLevelHeading": "error"
       },
       "suspicious": {
         "noArrayIndexKey": "off"
