@@ -12,7 +12,7 @@
   },
   "dependencies": {
     "@sbm/shared": "*",
-    "argon2": "^0.41.1",
+    "argon2": "^0.45.3",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.5",
     "express": "^5.3.0",
