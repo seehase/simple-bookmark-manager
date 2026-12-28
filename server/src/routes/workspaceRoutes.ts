@@ -1,25 +1,25 @@
 import crypto from 'node:crypto';
-import { Router, type Response } from 'express';
-import { z } from 'zod';
 import {
-  LIST_COLOR_REGEX,
-  UUID_REGEX,
+  type Board,
+  type BookmarkList,
   boardSchema,
   bookmarkItemSchema,
   fontSizeOptionSchema,
   iconConfigSchema,
+  LIST_COLOR_REGEX,
   localeSchema,
   newBookmarkPositionSchema,
   quickLinkSchema,
   searchEngineSchema,
   sortModeSchema,
+  UUID_REGEX,
   uuidSchema,
-  type Board,
-  type BookmarkList,
 } from '@sbm/shared';
-import type { AppConfig } from '../config.js';
+import { type Response, Router } from 'express';
+import { z } from 'zod';
 import type { AuthService } from '../auth/authService.js';
-import { createRequireAuth, type AuthenticatedRequest } from '../auth/middleware.js';
+import { type AuthenticatedRequest, createRequireAuth } from '../auth/middleware.js';
+import type { AppConfig } from '../config.js';
 import type { UserStorageService } from '../storage/userStorage.js';
 
 const patchConfigSchema = z.object({

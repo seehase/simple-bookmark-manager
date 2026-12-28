@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
-import argon2 from 'argon2';
 import type { AuthConfigResponse, InviteSummary, UserPublic } from '@sbm/shared';
+import argon2 from 'argon2';
 import type { AppConfig } from '../config.js';
 import type {
   StoredInvite,

@@ -1,10 +1,10 @@
-import { useEffect, useState, type FormEvent } from 'react';
-import { Bookmark, ExternalLink, KeyRound, Lock, ShieldCheck, Sparkles, User } from 'lucide-react';
 import type { AuthConfigResponse, PowChallengeResponse, UserPublic } from '@sbm/shared';
+import { Bookmark, ExternalLink, KeyRound, Lock, ShieldCheck, Sparkles, User } from 'lucide-react';
+import { type FormEvent, useEffect, useState } from 'react';
 import { ApiError, authApi } from '../api/client';
+import { useI18n } from '../i18n';
 import { getPasswordStrengthLabel } from '../utils/passwordStrength';
 import { solvePowChallenge } from '../utils/powSolver';
-import { useI18n } from '../i18n';
 
 interface AuthViewProps {
   onAuthenticated: (user: UserPublic) => void;
@@ -93,7 +93,7 @@ export function AuthView({ onAuthenticated, backendVersion, embedded = false }: 
       if (mode === 'login') {
         result = await authApi.login(username, password);
       } else {
-        let powSolution;
+        let powSolution: Awaited<ReturnType<typeof solvePowChallenge>> | undefined;
         if (requirePow) {
           setVerifyingPow(true);
           try {

@@ -1,14 +1,14 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import crypto from 'node:crypto';
 import {
-  UUID_REGEX,
-  bookmarkListSchema,
-  trashEntrySchema,
-  userConfigSchema,
   type BookmarkList,
+  bookmarkListSchema,
   type TrashEntry,
+  trashEntrySchema,
   type UserConfig,
+  UUID_REGEX,
+  userConfigSchema,
   type WorkspacePayload,
 } from '@sbm/shared';
 

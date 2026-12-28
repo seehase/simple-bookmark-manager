@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react';
+import type { SupportedLocale, UserPublic } from '@sbm/shared';
 import {
   ArrowLeft,
-  BookOpen,
   Bookmark,
+  BookOpen,
   CheckCircle2,
   ExternalLink,
   FileCode2,
@@ -16,8 +16,8 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
-import type { SupportedLocale, UserPublic } from '@sbm/shared';
-import { legalApi, type LegalPageSummary } from '../api/client';
+import { useEffect, useState } from 'react';
+import { type LegalPageSummary, legalApi } from '../api/client';
 import { useI18n } from '../i18n';
 import { AuthView } from './AuthView';
 import { DemoWorkspace } from './DemoWorkspace';

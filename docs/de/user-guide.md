@@ -4,8 +4,8 @@ Willkommen beim **Simple Bookmark Manager (SBM)** — deiner schnellen, selbst g
 
 ## Boards & Listen
 
-- **Mehrere Boards**: Erstelle oben eigene Tabs (z. B. *Privat*, *Arbeit*, *Homelab*) und sortiere sie per Drag & Drop.
-- **Listen verwalten**: Klicke auf **Neue Liste**, um eine farbige Liste anzulegen. Fahre mit der Maus über eine Liste, um **+ (Link hinzufügen)** oder das **•••-Menü** (*Alle öffnen*, *Verschieben/Kopieren*, *Bearbeiten*, *Löschen*) einzublenden.
+- **Mehrere Boards**: Erstelle oben eigene Tabs (z. B. _Privat_, _Arbeit_, _Homelab_) und sortiere sie per Drag & Drop.
+- **Listen verwalten**: Klicke auf **Neue Liste**, um eine farbige Liste anzulegen. Fahre mit der Maus über eine Liste, um **+ (Link hinzufügen)** oder das **•••-Menü** (_Alle öffnen_, _Verschieben/Kopieren_, _Bearbeiten_, _Löschen_) einzublenden.
 - **Drag & Drop**: Ziehe Lesezeichen innerhalb einer Liste, zwischen Listen oder direkt in die **Schnellzugriff-Leiste**. Ziehe ganze Listen zwischen Spalten oder direkt auf einen anderen Board-Tab.
 
 ## Suche, Tags & Defekte Links
@@ -19,5 +19,5 @@ Willkommen beim **Simple Bookmark Manager (SBM)** — deiner schnellen, selbst g
 
 ## Einstellungen, Import & Offline-Export
 
-- **Sprache & Design**: Unter **Einstellungen** wählst du Sprache (*Deutsch*, *English*, *Français*, *Español*, *Nederlands*), Hell-/Dunkelmodus, Spaltenanzahl und ob neue Links oben oder unten eingefügt werden.
+- **Sprache & Design**: Unter **Einstellungen** wählst du Sprache (_Deutsch_, _English_, _Français_, _Español_, _Nederlands_), Hell-/Dunkelmodus, Spaltenanzahl und ob neue Links oben oder unten eingefügt werden.
 - **Import / Export**: Importiere Chrome-/Firefox-HTML oder SBM-JSON-Backups, oder lade über **Offline-Startseite exportieren** eine einzelne eigenständige HTML-Datei für die lokale Nutzung (`file://`) herunter.

@@ -6,15 +6,15 @@
 
 SBM (SimpleBookmarkManager) is a visual 2D bookmark start-page built around a **Boards → Columns → Categories (Lists) → Bookmark Items** hierarchy:
 
-| Area | Planned Implementation |
-| :--- | :--- |
-| **Top Header** | **Top Bar** containing: (1) **Board tabs** (e.g., *Home*, *Work*, *Homelab* — compact/minimal when only 1 board exists), (2) **Quick-Links strip** (editable, draggable icon/emoji+label shortcuts), (3) **Unified Search bar** (instant live filter across all lists/bookmarks + keyboard navigation + Enter to search configured web search engine), (4) **Actions** (Add List, Theme toggle, Import/Export, Settings & Bookmarklet, Logout). |
-| **Workspace Layout** | **True Column-Stacked Responsive Layout** storing ordered list IDs per column (`columns: string[][]` per board, e.g., 4 columns on desktop), collapsing cleanly to 2 columns on tablet and 1 column on mobile. Lists can be dragged within a column or across columns without empty row gaps. |
-| **Lists (Categories)** | **Editable Lists** with inline/modal title editing, optional emoji/icon, customizable title accent color, collapse/expand toggle, "Open all links" action, delete with confirmation/5-second **Undo toast**, and drag handle to reorder across columns. |
-| **Bookmark Items** | **Bookmark Rows** with `16×16` favicon, custom **emoji**, or **`lucide-react` icon** (plus clean letter-monogram fallback for intranet/LAN links), clickable title (`http:`/`https:` only, `rel="noopener noreferrer"`), optional auto-fetched page title on URL paste, hover edit/delete buttons (with 5-second Undo toast), and drag handle. |
-| **Drag & Drop** | Full pointer + keyboard drag & drop via `@dnd-kit`: (1) reorder bookmarks inside a list, (2) move bookmarks between any two lists (including empty lists), (3) drag lists within and across columns, and (4) reorder quick-links and boards. |
-| **Quick Capture & Start Page UX** | **One-Click Browser Bookmarklet** (works in Chrome, Safari, Firefox, mobile with zero extension setup via `/?addUrl=...&addTitle=...`), **Keyboard-First navigation** (`/` search, `↑`/`↓` select, `Enter` open, `Esc` clear), and **PWA `manifest.json`** for mobile "Add to Home Screen". |
-| **Account & Sync** | **Self-hosted Docker app** with simple per-user JSON files on a mounted volume, plus lightweight **`visibilitychange` + `ETag`/`304`** auto-refresh so changes stay synced across desktop, tablet, and phone. |
+| Area                              | Planned Implementation                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| :-------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Top Header**                    | **Top Bar** containing: (1) **Board tabs** (e.g., _Home_, _Work_, _Homelab_ — compact/minimal when only 1 board exists), (2) **Quick-Links strip** (editable, draggable icon/emoji+label shortcuts), (3) **Unified Search bar** (instant live filter across all lists/bookmarks + keyboard navigation + Enter to search configured web search engine), (4) **Actions** (Add List, Theme toggle, Import/Export, Settings & Bookmarklet, Logout). |
+| **Workspace Layout**              | **True Column-Stacked Responsive Layout** storing ordered list IDs per column (`columns: string[][]` per board, e.g., 4 columns on desktop), collapsing cleanly to 2 columns on tablet and 1 column on mobile. Lists can be dragged within a column or across columns without empty row gaps.                                                                                                                                                   |
+| **Lists (Categories)**            | **Editable Lists** with inline/modal title editing, optional emoji/icon, customizable title accent color, collapse/expand toggle, "Open all links" action, delete with confirmation/5-second **Undo toast**, and drag handle to reorder across columns.                                                                                                                                                                                         |
+| **Bookmark Items**                | **Bookmark Rows** with `16×16` favicon, custom **emoji**, or **`lucide-react` icon** (plus clean letter-monogram fallback for intranet/LAN links), clickable title (`http:`/`https:` only, `rel="noopener noreferrer"`), optional auto-fetched page title on URL paste, hover edit/delete buttons (with 5-second Undo toast), and drag handle.                                                                                                  |
+| **Drag & Drop**                   | Full pointer + keyboard drag & drop via `@dnd-kit`: (1) reorder bookmarks inside a list, (2) move bookmarks between any two lists (including empty lists), (3) drag lists within and across columns, and (4) reorder quick-links and boards.                                                                                                                                                                                                    |
+| **Quick Capture & Start Page UX** | **One-Click Browser Bookmarklet** (works in Chrome, Safari, Firefox, mobile with zero extension setup via `/?addUrl=...&addTitle=...`), **Keyboard-First navigation** (`/` search, `↑`/`↓` select, `Enter` open, `Esc` clear), and **PWA `manifest.json`** for mobile "Add to Home Screen".                                                                                                                                                     |
+| **Account & Sync**                | **Self-hosted Docker app** with simple per-user JSON files on a mounted volume, plus lightweight **`visibilitychange` + `ETag`/`304`** auto-refresh so changes stay synced across desktop, tablet, and phone.                                                                                                                                                                                                                                   |
 
 ---
 
@@ -85,12 +85,7 @@ A **folder-per-user with one JSON file per bookmark list + `config.json`** gives
     {
       "id": "board-uuid-1",
       "title": "Home",
-      "columns": [
-        ["list-uuid-1", "list-uuid-3"],
-        ["list-uuid-2"],
-        [],
-        []
-      ]
+      "columns": [["list-uuid-1", "list-uuid-3"], ["list-uuid-2"], [], []]
     }
   ]
 }
@@ -160,27 +155,27 @@ This directly satisfies "simple, reusable across different devices, encrypted cr
 
 All `/api/*` endpoints (except `/api/health`, `/api/auth/csrf`, `/api/auth/login`, `/api/auth/register`) require an authenticated session and enforce strict resource ownership (`req.user.id`).
 
-| Method | Endpoint | Purpose |
-| :--- | :--- | :--- |
-| `GET` | `/api/health` | Container healthcheck (`{ status: "ok" }`) |
-| `GET` | `/api/auth/csrf` | Issue/refresh CSRF token |
-| `POST` | `/api/auth/register` | Create user + seed starter `config.json` (default board) & sample lists |
-| `POST` | `/api/auth/login` | Authenticate user, set `HttpOnly` session cookie |
-| `POST` | `/api/auth/logout` | Invalidate session(s) and clear cookie |
-| `GET` | `/api/auth/me` | Return current user metadata (`id`, `username`, `role`) |
-| `GET` | `/api/workspace` | Load full user `config.json` + all `lists/*.json`; supports `ETag` / `If-None-Match` (`304`) |
-| `PATCH` | `/api/config` | Update theme, `columnCount`, `openLinksInNewTab`, `searchEngine`, `quickLinks`, `activeBoardId`, or `boards` |
-| `POST` | `/api/boards` | Create a new board tab |
-| `PATCH` | `/api/boards/:boardId` | Rename board or update its `columns: string[][]` list layout |
-| `DELETE` | `/api/boards/:boardId` | Delete a board (and optionally its lists or move lists to default board) |
-| `POST` | `/api/lists` | Create a new bookmark list (`lists/<listId>.json` + insert into target board column) |
-| `PATCH` | `/api/lists/:listId` | Rename list, change color/icon, toggle collapsed, or replace/reorder items |
-| `DELETE` | `/api/lists/:listId` | Delete list file and remove from its board column |
-| `POST` | `/api/lists/move-item` | Atomic cross-list drag-and-drop move (`sourceListId`, `targetListId`, `itemId`, `targetIndex`) |
-| `GET` | `/api/favicon?domain=...` | Safe cached favicon resolver with strict SSRF protection |
-| `GET` | `/api/metadata?url=...` | Safe SSRF-protected HTML `<title>` lookup for auto-filling bookmark titles on URL paste |
-| `GET` | `/api/export` | Export all boards & bookmarks as JSON backup or Netscape HTML |
-| `POST` | `/api/import` | Import Netscape HTML / JSON bookmarks (validated & size-limited) |
+| Method   | Endpoint                  | Purpose                                                                                                      |
+| :------- | :------------------------ | :----------------------------------------------------------------------------------------------------------- |
+| `GET`    | `/api/health`             | Container healthcheck (`{ status: "ok" }`)                                                                   |
+| `GET`    | `/api/auth/csrf`          | Issue/refresh CSRF token                                                                                     |
+| `POST`   | `/api/auth/register`      | Create user + seed starter `config.json` (default board) & sample lists                                      |
+| `POST`   | `/api/auth/login`         | Authenticate user, set `HttpOnly` session cookie                                                             |
+| `POST`   | `/api/auth/logout`        | Invalidate session(s) and clear cookie                                                                       |
+| `GET`    | `/api/auth/me`            | Return current user metadata (`id`, `username`, `role`)                                                      |
+| `GET`    | `/api/workspace`          | Load full user `config.json` + all `lists/*.json`; supports `ETag` / `If-None-Match` (`304`)                 |
+| `PATCH`  | `/api/config`             | Update theme, `columnCount`, `openLinksInNewTab`, `searchEngine`, `quickLinks`, `activeBoardId`, or `boards` |
+| `POST`   | `/api/boards`             | Create a new board tab                                                                                       |
+| `PATCH`  | `/api/boards/:boardId`    | Rename board or update its `columns: string[][]` list layout                                                 |
+| `DELETE` | `/api/boards/:boardId`    | Delete a board (and optionally its lists or move lists to default board)                                     |
+| `POST`   | `/api/lists`              | Create a new bookmark list (`lists/<listId>.json` + insert into target board column)                         |
+| `PATCH`  | `/api/lists/:listId`      | Rename list, change color/icon, toggle collapsed, or replace/reorder items                                   |
+| `DELETE` | `/api/lists/:listId`      | Delete list file and remove from its board column                                                            |
+| `POST`   | `/api/lists/move-item`    | Atomic cross-list drag-and-drop move (`sourceListId`, `targetListId`, `itemId`, `targetIndex`)               |
+| `GET`    | `/api/favicon?domain=...` | Safe cached favicon resolver with strict SSRF protection                                                     |
+| `GET`    | `/api/metadata?url=...`   | Safe SSRF-protected HTML `<title>` lookup for auto-filling bookmark titles on URL paste                      |
+| `GET`    | `/api/export`             | Export all boards & bookmarks as JSON backup or Netscape HTML                                                |
+| `POST`   | `/api/import`             | Import Netscape HTML / JSON bookmarks (validated & size-limited)                                             |
 
 ---
 
@@ -261,7 +256,7 @@ services:
       - PORT=3333
       - DATA_DIR=/data
       - ALLOW_REGISTRATION=true
-      - COOKIE_SECURE=false        # Set to true when served behind HTTPS reverse proxy
+      - COOKIE_SECURE=false # Set to true when served behind HTTPS reverse proxy
       # - SESSION_SECRET=...       # Optional; auto-generated in /data/.session-secret if omitted
     volumes:
       - ./data:/data
@@ -310,8 +305,8 @@ services:
 - **Agent Skills under `.github/skills/`**:
   - `.github/skills/implement-feature/SKILL.md` — Step-by-step workflow and guardrails for implementing new features (shared types, Zod validation, atomic `UserStorageService` usage, React/Tailwind/`@dnd-kit` conventions, security checklist).
   - `.github/skills/write-tests/SKILL.md` — Testing workflow and conventions (Vitest, Supertest, React Testing Library, `127.0.0.1` binding, isolated temp `DATA_DIR`, mocking outbound HTTP safely, maintaining ≥ 80% coverage).
-  - `.github/skills/lint-and-format/SKILL.md` — Code (ESLint/Prettier) and Markdown (`markdownlint-cli2`) linting commands, configuration, and zero-warning rules *(created)*.
-  - `.github/skills/code-review/SKILL.md` — Structured review checklist covering automated gates, security, architecture, UX, test coverage (≥ 80%), and docs parity *(created)*.
+  - `.github/skills/lint-and-format/SKILL.md` — Code (ESLint/Prettier) and Markdown (`markdownlint-cli2`) linting commands, configuration, and zero-warning rules _(created)_.
+  - `.github/skills/code-review/SKILL.md` — Structured review checklist covering automated gates, security, architecture, UX, test coverage (≥ 80%), and docs parity _(created)_.
 
 ---
 

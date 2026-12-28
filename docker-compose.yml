@@ -2,7 +2,7 @@ services:
   sbm:
     build: .
     container_name: simple-bookmark-manager
-    user: '${PUID:-1000}:${PGID:-1000}'
+    user: "${PUID:-1000}:${PGID:-1000}"
     restart: unless-stopped
     read_only: true
     cap_drop:
@@ -10,11 +10,11 @@ services:
     security_opt:
       - no-new-privileges:true
     mem_limit: 512m
-    cpus: '1.0'
+    cpus: "1.0"
     tmpfs:
       - /tmp:size=64m,noexec,nosuid
     ports:
-      - '8333:3333'
+      - "8333:3333"
     environment:
       - NODE_ENV=production
       - PORT=3333

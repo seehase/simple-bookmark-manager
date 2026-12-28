@@ -1,5 +1,5 @@
-import { Component, useCallback, useEffect, useState, type ReactNode } from 'react';
 import type { UserConfig, UserPublic } from '@sbm/shared';
+import { Component, type ReactNode, useCallback, useEffect, useState } from 'react';
 import { authApi } from './api/client';
 import { LandingPage } from './components/LandingPage';
 import { WorkspaceView } from './components/WorkspaceView';

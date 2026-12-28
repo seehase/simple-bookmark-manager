@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { LandingPage } from '../components/LandingPage';
 import { DemoWorkspace } from '../components/DemoWorkspace';
+import { LandingPage } from '../components/LandingPage';
 
 describe('LandingPage & DemoWorkspace', () => {
   afterEach(() => {

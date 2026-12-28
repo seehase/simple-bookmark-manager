@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
+
+import type { TrashEntry } from '@sbm/shared';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { TrashEntry } from '@sbm/shared';
 import { TrashDrawer } from '../components/TrashDrawer';
 
 const ENTRIES: TrashEntry[] = [

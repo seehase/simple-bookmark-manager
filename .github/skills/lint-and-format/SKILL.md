@@ -1,4 +1,5 @@
 ---
+
 name: lint-and-format
 description: Run and fix code (TypeScript/React) and Markdown linting across SBM (SimpleBookmarkManager). Use before builds, commits, or PRs, or when fixing lint/formatting errors.
 ---

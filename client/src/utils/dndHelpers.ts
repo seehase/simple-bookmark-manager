@@ -1,4 +1,4 @@
-import { closestCenter, pointerWithin, type CollisionDetection } from '@dnd-kit/core';
+import { type CollisionDetection, closestCenter, pointerWithin } from '@dnd-kit/core';
 import { arrayMove } from '@dnd-kit/sortable';
 import type { Board, BookmarkList, QuickLink } from '@sbm/shared';
 
@@ -74,8 +74,8 @@ export function computeListMove(
   if (sourceColIdx === -1) return null;
 
   const over = parseDndId(overRawId);
-  let targetColIdx = -1;
-  let targetRowIdx = -1;
+  let targetColIdx: number;
+  let targetRowIdx: number;
 
   if (over.kind === 'col') {
     targetColIdx = over.colIndex;

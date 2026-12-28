@@ -1,17 +1,17 @@
-import { useState, type FormEvent, type ReactNode } from 'react';
-import { Upload, X } from 'lucide-react';
 import {
   ALLOWED_LUCIDE_ICONS,
-  isSafeHttpUrl,
   type Board,
   type FontSizeOption,
   type IconConfig,
+  isSafeHttpUrl,
   type NewBookmarkPosition,
   type SearchEngine,
   type SortMode,
   type SupportedLocale,
   type UserConfig,
 } from '@sbm/shared';
+import { Upload, X } from 'lucide-react';
+import { type FormEvent, type ReactNode, useState } from 'react';
 import { ApiError, toolsApi } from '../api/client';
 import { useI18n } from '../i18n';
 import { ItemIcon } from './ItemIcon';
@@ -115,7 +115,7 @@ function IconPickerFields({
 
   return (
     <div className="space-y-2">
-      <label className="block text-xs font-medium text-slate-600 dark:text-slate-400">Icon</label>
+      <span className="block text-xs font-medium text-slate-600 dark:text-slate-400">Icon</span>
       <div className="flex flex-wrap gap-1.5">
         {options.map((opt) => (
           <button
@@ -462,9 +462,9 @@ export function ListModal({
         </div>
 
         <div>
-          <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">
+          <span className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">
             Accent Color
-          </label>
+          </span>
           <div className="flex flex-wrap gap-2">
             {COLOR_SWATCHES.map((swatch) => (
               <button
@@ -589,7 +589,7 @@ function FontSizeButtons({
   return (
     <div className="flex items-center justify-between gap-3">
       <span className="text-xs text-slate-600 dark:text-slate-300">{label}</span>
-      <div className="flex items-center gap-1" role="group" aria-label={label}>
+      <fieldset className="flex items-center gap-1 border-0 p-0 m-0" aria-label={label}>
         {sizes.map((s) => (
           <button
             key={s.key}
@@ -607,7 +607,7 @@ function FontSizeButtons({
             Aa
           </button>
         ))}
-      </div>
+      </fieldset>
     </div>
   );
 }

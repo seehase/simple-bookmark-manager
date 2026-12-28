@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
-import { Check, Copy, KeyRound, Plus, Trash2 } from 'lucide-react';
 import type { InviteSummary } from '@sbm/shared';
+import { Check, Copy, KeyRound, Plus, Trash2 } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { authApi } from '../api/client';
 
 export function InvitesPanel() {
@@ -11,21 +11,26 @@ export function InvitesPanel() {
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const loadInvites = useCallback(async () => {
-    try {
-      const res = await authApi.listInvites();
-      setInvites(res.invites);
-      setError(null);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load invites');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
   useEffect(() => {
-    void loadInvites();
-  }, [loadInvites]);
+    let active = true;
+    authApi
+      .listInvites()
+      .then((res) => {
+        if (!active) return;
+        setInvites(res.invites);
+        setError(null);
+      })
+      .catch((err: unknown) => {
+        if (!active) return;
+        setError(err instanceof Error ? err.message : 'Failed to load invites');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   async function handleCreate() {
     setCreating(true);

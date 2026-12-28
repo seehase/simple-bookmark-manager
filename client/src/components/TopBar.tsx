@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent, type RefObject } from 'react';
 import { useDroppable } from '@dnd-kit/core';
-import { SortableContext, horizontalListSortingStrategy, useSortable } from '@dnd-kit/sortable';
+import { horizontalListSortingStrategy, SortableContext, useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
+import type { Board, QuickLink, UserConfig } from '@sbm/shared';
 import {
   Bookmark,
   BookOpen,
@@ -24,9 +24,9 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import type { Board, QuickLink, UserConfig } from '@sbm/shared';
-import { QL_DROPZONE_DND_ID, makeBoardDndId, makeQuickLinkDndId } from '../utils/dndHelpers';
+import { type FormEvent, type RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import { useI18n } from '../i18n';
+import { makeBoardDndId, makeQuickLinkDndId, QL_DROPZONE_DND_ID } from '../utils/dndHelpers';
 import { ItemIcon } from './ItemIcon';
 import type { SettingsTab } from './Modals';
 

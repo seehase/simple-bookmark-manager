@@ -1,7 +1,0 @@
-node_modules
-dist
-coverage
-data
-data-local
-.vscode
-package-lock.json

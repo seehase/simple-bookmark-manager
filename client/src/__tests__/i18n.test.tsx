@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { LOCALE_REGISTRY, I18nProvider, translate } from '../i18n';
-import { en } from '../i18n/locales/en';
 import { ExportHtmlModal } from '../components/ExportHtmlModal';
+import { I18nProvider, LOCALE_REGISTRY, translate } from '../i18n';
+import { en } from '../i18n/locales/en';
 
 describe('i18n & ExportHtmlModal', () => {
   afterEach(() => {

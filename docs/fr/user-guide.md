@@ -4,8 +4,8 @@ Bienvenue dans **Simple Bookmark Manager (SBM)** — votre page d'accueil de fav
 
 ## Tableaux et Listes
 
-- **Tableaux multiples** : Créez plusieurs onglets en haut (*Personnel*, *Travail*, *Projets*) et réorganisez-les par glisser-déposer.
-- **Gérer les listes** : Cliquez sur **Nouvelle liste** pour ajouter une catégorie colorée. Survolez une liste pour afficher **+ (Ajouter un lien)** et le menu **•••** (*Tout ouvrir*, *Déplacer/Copier*, *Modifier*, *Supprimer*).
+- **Tableaux multiples** : Créez plusieurs onglets en haut (_Personnel_, _Travail_, _Projets_) et réorganisez-les par glisser-déposer.
+- **Gérer les listes** : Cliquez sur **Nouvelle liste** pour ajouter une catégorie colorée. Survolez une liste pour afficher **+ (Ajouter un lien)** et le menu **•••** (_Tout ouvrir_, _Déplacer/Copier_, _Modifier_, _Supprimer_).
 - **Glisser-déposer** : Déplacez vos favoris entre listes ou vers les **Liens rapides**, et déplacez vos listes entre colonnes ou vers un autre tableau.
 
 ## Recherche, Étiquettes et Liens Cassés

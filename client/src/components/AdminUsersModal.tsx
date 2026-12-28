@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
-import { Ban, CheckCircle2, Trash2, UserX, Users, X } from 'lucide-react';
 import type { UserPublic } from '@sbm/shared';
+import { Ban, CheckCircle2, Trash2, Users, UserX, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { ApiError, adminApi } from '../api/client';
 
 export function AdminUsersModal({

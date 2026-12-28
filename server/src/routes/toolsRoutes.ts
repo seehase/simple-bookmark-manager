@@ -2,33 +2,33 @@ import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { Router, type Response } from 'express';
-import rateLimit from 'express-rate-limit';
-import { Jimp } from 'jimp';
-import { z } from 'zod';
 import {
-  SUPPORTED_LOCALES,
-  UUID_REGEX,
-  isSafeHttpUrl,
   type Board,
   type BookmarkItem,
   type BookmarkList,
+  isSafeHttpUrl,
+  SUPPORTED_LOCALES,
   type SupportedLocale,
+  UUID_REGEX,
   type WorkspacePayload,
 } from '@sbm/shared';
-import type { AppConfig } from '../config.js';
+import { type Response, Router } from 'express';
+import { rateLimit } from 'express-rate-limit';
+import { Jimp } from 'jimp';
+import { z } from 'zod';
 import type { AuthService } from '../auth/authService.js';
-import { createRequireAuth, type AuthenticatedRequest } from '../auth/middleware.js';
-import type { UserStorageService } from '../storage/userStorage.js';
+import { type AuthenticatedRequest, createRequireAuth } from '../auth/middleware.js';
+import type { AppConfig } from '../config.js';
 import {
-  SsrfError,
   assertPublicHostname,
   detectImageContentType,
   extractHtmlTitle,
+  SsrfError,
   safeFetchBytes,
 } from '../security/safeFetch.js';
-import { FaviconCacheService, buildMonogramSvg } from '../services/faviconCache.js';
+import { buildMonogramSvg, FaviconCacheService } from '../services/faviconCache.js';
 import { generateStaticHtmlExport } from '../services/staticHtmlExport.js';
+import type { UserStorageService } from '../storage/userStorage.js';
 
 const DOMAIN_REGEX = /^[a-zA-Z0-9.-]{1,253}$/;
 const MAX_UPLOAD_ICON_BYTES = 512 * 1024;
@@ -329,8 +329,7 @@ export function parseNetscapeHtmlBoards(html: string): ParsedImportBoard[] {
   const tokenRegex =
     /<DL[^>]*>|<\/DL>|<H3[^>]*>([\s\S]*?)<\/H3>|<A\b[^>]*\bHREF\s*=\s*"([^"]+)"[^>]*>([\s\S]*?)<\/A>/gi;
 
-  let match: RegExpExecArray | null;
-  while ((match = tokenRegex.exec(html)) !== null) {
+  for (const match of html.matchAll(tokenRegex)) {
     const token = match[0];
     if (/^<DL/i.test(token)) {
       if (pendingFolder) {

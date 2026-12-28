@@ -36,7 +36,7 @@ services:
     container_name: simple-bookmark-manager
     restart: unless-stopped
     ports:
-      - '127.0.0.1:8333:3333'
+      - "127.0.0.1:8333:3333"
     environment:
       - NODE_ENV=production
       - PORT=3333

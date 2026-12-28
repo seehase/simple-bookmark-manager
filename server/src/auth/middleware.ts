@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
-import type { NextFunction, Request, Response } from 'express';
 import type { UserPublic } from '@sbm/shared';
+import type { NextFunction, Request, Response } from 'express';
 import type { AppConfig } from '../config.js';
 import type { AuthService } from './authService.js';
 

@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
-  SsrfError,
   assertPublicHostname,
   detectImageContentType,
   extractHtmlTitle,
   isPrivateIp,
+  SsrfError,
 } from '../security/safeFetch.js';
 
 describe('safeFetch security helpers', () => {

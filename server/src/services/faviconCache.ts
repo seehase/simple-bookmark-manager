@@ -2,15 +2,15 @@ import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import net from 'node:net';
 import path from 'node:path';
-import type { UserStorageService } from '../storage/userStorage.js';
 import {
-  SsrfError,
   assertPublicHostname,
   detectImageContentType,
   extractFaviconUrl,
   isPrivateIp,
+  SsrfError,
   safeFetchBytes,
 } from '../security/safeFetch.js';
+import type { UserStorageService } from '../storage/userStorage.js';
 
 export type FaviconFetchFn = typeof safeFetchBytes;
 export type HostnameCheckFn = typeof assertPublicHostname;
@@ -364,7 +364,7 @@ export class FaviconCacheService {
     }
 
     const fetchPromise = (async (): Promise<CachedFaviconResult> => {
-      let fetched: { buffer: Buffer; mime: string } | null = null;
+      let fetched: { buffer: Buffer; mime: string } | null;
       try {
         // Validate DNS resolves strictly to public IPs before any outbound fetch.
         // If a corporate/VPN/intranet domain is unresolvable or resolves to a private IP,
