@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.3.3](https://github.com/seehase/simple-bookmark-manager/compare/simple-bookmark-manager-v1.3.2...simple-bookmark-manager-v1.3.3) (2026-12-28)
+
+
+### Bug Fixes
+
+* **lint:** consolidate Markdown linting into Biome and resolve all lint warnings ([6ec452a](https://github.com/seehase/simple-bookmark-manager/commit/6ec452a948b1f370ba2f6044e0dc0beec1e8f9fa))
+* removed markdownlint-cli2 and replaced with biome ([2776714](https://github.com/seehase/simple-bookmark-manager/commit/27767142292ec9b655e456042c84fded7877d443))
+
 ## [1.3.2](https://github.com/seehase/simple-bookmark-manager/compare/simple-bookmark-manager-v1.3.1...simple-bookmark-manager-v1.3.2) (2026-12-28)
 
 
