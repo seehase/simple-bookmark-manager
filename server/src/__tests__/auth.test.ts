@@ -1,9 +1,9 @@
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import type { RegistrationMode } from '@sbm/shared';
 import request from 'supertest';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { RegistrationMode } from '@sbm/shared';
 import { createApp } from '../app.js';
 import { loadConfig } from '../config.js';
 

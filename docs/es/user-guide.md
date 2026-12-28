@@ -4,8 +4,8 @@ Bienvenido a **Simple Bookmark Manager (SBM)** — tu página de inicio visual d
 
 ## Tableros y Listas
 
-- **Múltiples tableros**: Crea pestañas separadas en la barra superior (*Inicio*, *Trabajo*, *Homelab*) y reordénalas arrastrando.
-- **Gestionar listas**: Pulsa **Nueva lista** para crear una categoría con color. Pasa el cursor sobre una lista para ver **+ (Añadir enlace)** y el menú **•••** (*Abrir todos*, *Mover/Copiar*, *Editar*, *Eliminar*).
+- **Múltiples tableros**: Crea pestañas separadas en la barra superior (_Inicio_, _Trabajo_, _Homelab_) y reordénalas arrastrando.
+- **Gestionar listas**: Pulsa **Nueva lista** para crear una categoría con color. Pasa el cursor sobre una lista para ver **+ (Añadir enlace)** y el menú **•••** (_Abrir todos_, _Mover/Copiar_, _Editar_, _Eliminar_).
 - **Arrastrar y soltar**: Mueve marcadores entre listas o a **Enlaces rápidos**, y mueve listas entre columnas o a otra pestaña de tablero.
 
 ## Búsqueda, Etiquetas y Enlaces Rotos

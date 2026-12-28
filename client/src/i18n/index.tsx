@@ -1,10 +1,11 @@
 /* eslint-disable react-refresh/only-export-components */
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+
 import { SUPPORTED_LOCALES, type SupportedLocale } from '@sbm/shared';
-import { en, type TranslationDict, type TranslationKey } from './locales/en';
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from 'react';
 import { de } from './locales/de';
-import { fr } from './locales/fr';
+import { en, type TranslationDict, type TranslationKey } from './locales/en';
 import { es } from './locales/es';
+import { fr } from './locales/fr';
 import { nl } from './locales/nl';
 
 export interface LocaleMeta {

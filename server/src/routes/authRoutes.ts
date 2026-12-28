@@ -1,18 +1,18 @@
-import { Router, type Response } from 'express';
-import rateLimit from 'express-rate-limit';
+import { passwordSchema, UUID_REGEX, usernameSchema } from '@sbm/shared';
+import { type Response, Router } from 'express';
+import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
-import { UUID_REGEX, passwordSchema, usernameSchema } from '@sbm/shared';
-import type { AppConfig } from '../config.js';
-import { logger } from '../logger.js';
 import { AuthError, type AuthService } from '../auth/authService.js';
-import { PowService } from '../security/pow.js';
 import {
+  type AuthenticatedRequest,
   clearSessionCookie,
   createRequireAuth,
   issueCsrfToken,
   setSessionCookie,
-  type AuthenticatedRequest,
 } from '../auth/middleware.js';
+import type { AppConfig } from '../config.js';
+import { logger } from '../logger.js';
+import { PowService } from '../security/pow.js';
 
 const powSolutionSchema = z.object({
   challenge: z.string().min(16).max(128),

@@ -1,7 +1,6 @@
-import { describe, expect, it } from 'vitest';
 import type { BookmarkList, QuickLink } from '@sbm/shared';
+import { describe, expect, it } from 'vitest';
 import {
-  QL_DROPZONE_DND_ID,
   computeBoardReorder,
   computeItemMove,
   computeListMove,
@@ -13,6 +12,7 @@ import {
   makeQuickLinkDndId,
   makeTrashDndId,
   parseDndId,
+  QL_DROPZONE_DND_ID,
   sbmCollisionDetection,
 } from '../utils/dndHelpers';
 

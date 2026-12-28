@@ -2,9 +2,9 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { extractFaviconUrl, SsrfError } from '../security/safeFetch.js';
+import { buildMonogramSvg, FaviconCacheService } from '../services/faviconCache.js';
 import { UserStorageService } from '../storage/userStorage.js';
-import { FaviconCacheService, buildMonogramSvg } from '../services/faviconCache.js';
-import { SsrfError, extractFaviconUrl } from '../security/safeFetch.js';
 
 const SAMPLE_PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 

@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
+
+import type { UserPublic, WorkspacePayload } from '@sbm/shared';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { UserPublic, WorkspacePayload } from '@sbm/shared';
-import { WorkspaceView } from '../components/WorkspaceView';
 import { clearCsrfToken } from '../api/client';
+import { WorkspaceView } from '../components/WorkspaceView';
 
 const USER: UserPublic = {
   id: '00000000-0000-4000-8000-000000000001',

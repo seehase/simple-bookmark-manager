@@ -1,53 +1,53 @@
 version: 2
 updates:
-  - package-ecosystem: 'npm'
-    directory: '/'
+  - package-ecosystem: "npm"
+    directory: "/"
     schedule:
-      interval: 'daily'
-      time: '06:00'
-      timezone: 'Europe/Berlin'
+      interval: "daily"
+      time: "06:00"
+      timezone: "Europe/Berlin"
     open-pull-requests-limit: 5
     commit-message:
-      prefix: 'chore(deps)'
+      prefix: "chore(deps)"
     groups:
       production-dependencies:
-        dependency-type: 'production'
+        dependency-type: "production"
         update-types:
-          - 'minor'
-          - 'patch'
+          - "minor"
+          - "patch"
       development-dependencies:
-        dependency-type: 'development'
+        dependency-type: "development"
         update-types:
-          - 'minor'
-          - 'patch'
+          - "minor"
+          - "patch"
 
-  - package-ecosystem: 'docker'
-    directory: '/'
+  - package-ecosystem: "docker"
+    directory: "/"
     schedule:
-      interval: 'daily'
-      time: '06:00'
-      timezone: 'Europe/Berlin'
+      interval: "daily"
+      time: "06:00"
+      timezone: "Europe/Berlin"
     open-pull-requests-limit: 3
     commit-message:
-      prefix: 'chore(docker)'
+      prefix: "chore(docker)"
     groups:
       docker-base-images:
         patterns:
-          - '*'
+          - "*"
         update-types:
-          - 'minor'
-          - 'patch'
+          - "minor"
+          - "patch"
 
-  - package-ecosystem: 'github-actions'
-    directory: '/'
+  - package-ecosystem: "github-actions"
+    directory: "/"
     schedule:
-      interval: 'daily'
-      time: '06:00'
-      timezone: 'Europe/Berlin'
+      interval: "daily"
+      time: "06:00"
+      timezone: "Europe/Berlin"
     open-pull-requests-limit: 3
     commit-message:
-      prefix: 'chore(ci)'
+      prefix: "chore(ci)"
     groups:
       github-actions:
         patterns:
-          - '*'
+          - "*"

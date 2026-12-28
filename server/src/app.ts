@@ -1,19 +1,19 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import express, { type Express, type NextFunction, type Request, type Response } from 'express';
-import helmet from 'helmet';
-import cors from 'cors';
-import cookieParser from 'cookie-parser';
-import rateLimit from 'express-rate-limit';
 import type { HealthResponse } from '@sbm/shared';
-import type { AppConfig } from './config.js';
-import { logger } from './logger.js';
-import { QuotaExceededError, UserStorageService } from './storage/userStorage.js';
+import cookieParser from 'cookie-parser';
+import cors from 'cors';
+import express, { type Express, type NextFunction, type Request, type Response } from 'express';
+import { rateLimit } from 'express-rate-limit';
+import helmet from 'helmet';
 import { AuthService } from './auth/authService.js';
 import { createCsrfMiddleware } from './auth/middleware.js';
+import type { AppConfig } from './config.js';
+import { logger } from './logger.js';
 import { createAuthRouter } from './routes/authRoutes.js';
-import { createWorkspaceRouter } from './routes/workspaceRoutes.js';
 import { createToolsRouter } from './routes/toolsRoutes.js';
+import { createWorkspaceRouter } from './routes/workspaceRoutes.js';
+import { QuotaExceededError, UserStorageService } from './storage/userStorage.js';
 
 export interface CreateAppResult {
   app: Express;
@@ -150,10 +150,10 @@ export async function createApp(config: AppConfig): Promise<CreateAppResult> {
         },
       }),
     );
-    app.get('/assets/*', (_req: Request, res: Response) => {
+    app.get('/assets/{*path}', (_req: Request, res: Response) => {
       res.status(404).end();
     });
-    app.get('*', (_req: Request, res: Response) => {
+    app.get('/{*path}', (_req: Request, res: Response) => {
       res.setHeader('Cache-Control', 'no-cache');
       res.sendFile(path.join(config.clientDistDir, 'index.html'));
     });

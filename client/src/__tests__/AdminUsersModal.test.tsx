@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
+
+import type { UserPublic } from '@sbm/shared';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { UserPublic } from '@sbm/shared';
-import { AdminUsersModal } from '../components/AdminUsersModal';
 import { clearCsrfToken } from '../api/client';
+import { AdminUsersModal } from '../components/AdminUsersModal';
 
 const ADMIN: UserPublic = {
   id: '00000000-0000-4000-8000-000000000001',

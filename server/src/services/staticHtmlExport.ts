@@ -1,10 +1,10 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import {
-  UUID_REGEX,
-  isSafeHttpUrl,
   type Board,
   type IconConfig,
+  isSafeHttpUrl,
+  UUID_REGEX,
   type WorkspacePayload,
 } from '@sbm/shared';
 import type { UserStorageService } from '../storage/userStorage.js';

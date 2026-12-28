@@ -1,5 +1,5 @@
-import { loadConfig } from './config.js';
 import { createApp } from './app.js';
+import { loadConfig } from './config.js';
 import { logger } from './logger.js';
 
 async function main(): Promise<void> {

@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
 import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
+import type { BookmarkItem, BookmarkList, FontSizeOption } from '@sbm/shared';
 import {
   ArrowRightLeft,
   ChevronDown,
@@ -12,7 +12,7 @@ import {
   Plus,
   Trash2,
 } from 'lucide-react';
-import type { BookmarkItem, BookmarkList, FontSizeOption } from '@sbm/shared';
+import { useEffect, useRef, useState } from 'react';
 import { makeItemDndId, makeListDndId } from '../utils/dndHelpers';
 import { ItemIcon } from './ItemIcon';
 

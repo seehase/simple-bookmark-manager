@@ -1,27 +1,27 @@
-import { useMemo, useState } from 'react';
 import {
   DndContext,
+  type DragEndEvent,
   DragOverlay,
+  type DragStartEvent,
   KeyboardSensor,
   PointerSensor,
   useDroppable,
   useSensor,
   useSensors,
-  type DragEndEvent,
-  type DragStartEvent,
 } from '@dnd-kit/core';
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable';
+import type { Board, BookmarkItem, BookmarkList, IconConfig, QuickLink } from '@sbm/shared';
 import {
   ArrowLeft,
-  BookOpen,
   Bookmark,
+  BookOpen,
   FlaskConical,
   Plus,
   RotateCcw,
   Search,
   X,
 } from 'lucide-react';
-import type { Board, BookmarkItem, BookmarkList, IconConfig, QuickLink } from '@sbm/shared';
+import { useMemo, useState } from 'react';
 import {
   computeItemMove,
   computeListMove,

@@ -14,7 +14,7 @@ A fast, self-hosted visual bookmark manager and start page built with **Node.js,
 
 - **Offline Start Page Export (Static HTML)**: Export any single board or all boards as a **self-contained, single-file HTML start page** (`file://`-ready) with embedded base64/SVG icons, optional Quick Links and offline search filter, light/dark theme, and zero external dependencies or edit chrome.
 - **Multi-Language Support (`en`, `de`, `fr`, `es`, `nl`)**: Built-in extensible localization for the UI, Help & Docs, and optional Legal pages, selectable in user preferences or on the landing page.
-- **Multi-Board Tabs**: Separate workspaces (e.g., *Home*, *Work*, *Homelab*) in the top bar with drag-and-drop tab reordering and **Move / Copy List** across boards.
+- **Multi-Board Tabs**: Separate workspaces (e.g., _Home_, _Work_, _Homelab_) in the top bar with drag-and-drop tab reordering and **Move / Copy List** across boards.
 - **True Column-Stacked Responsive Layout**: Lists stack tightly in 1–6 configurable columns on desktop and collapse cleanly on tablet and mobile.
 - **Full Drag & Drop**:
   - Reorder board tabs horizontally.
@@ -76,31 +76,31 @@ Pre-configured IDE run configurations loading `.env.local` are included for:
 
 ## Scripts
 
-| Command | Description |
-| :--- | :--- |
-| `npm run dev` | Run backend (`127.0.0.1:3333`) and frontend (`127.0.0.1:5173`) concurrently |
-| `npm run lint` | Run ESLint, Prettier check, and `markdownlint-cli2` |
-| `npm run lint:fix` | Auto-fix lint and formatting issues |
-| `npm run typecheck` | Run TypeScript type checks across `shared`, `server`, and `client` |
-| `npm run test` | Run Vitest unit & integration tests (no Docker required) |
-| `npm run test:coverage` | Run tests and enforce **≥ 80% coverage** |
-| `npm run build` | Run lint, typecheck, and build production bundles |
-| `npm run build:docker` | Build and tag local Docker image with current SemVer |
-| `npm run version:patch` | Bump SemVer (`patch`, `minor`, or `major`) across all workspace packages |
+| Command                 | Description                                                                 |
+| :---------------------- | :-------------------------------------------------------------------------- |
+| `npm run dev`           | Run backend (`127.0.0.1:3333`) and frontend (`127.0.0.1:5173`) concurrently |
+| `npm run lint`          | Run ESLint, Prettier check, and `markdownlint-cli2`                         |
+| `npm run lint:fix`      | Auto-fix lint and formatting issues                                         |
+| `npm run typecheck`     | Run TypeScript type checks across `shared`, `server`, and `client`          |
+| `npm run test`          | Run Vitest unit & integration tests (no Docker required)                    |
+| `npm run test:coverage` | Run tests and enforce **≥ 80% coverage**                                    |
+| `npm run build`         | Run lint, typecheck, and build production bundles                           |
+| `npm run build:docker`  | Build and tag local Docker image with current SemVer                        |
+| `npm run version:patch` | Bump SemVer (`patch`, `minor`, or `major`) across all workspace packages    |
 
 ## Environment Variables
 
-| Variable | Default (Dev / Docker) | Description |
-| :--- | :--- | :--- |
-| `HOST` | `127.0.0.1` / `0.0.0.0` | Server bind address |
-| `PORT` | `3333` | Backend HTTP port (Docker maps `8333:3333`) |
-| `CLIENT_PORT` | `5173` | Vite dev server port (local dev only) |
-| `DATA_DIR` | `./data-local` / `/data` | Directory for JSON persistence and favicon cache |
-| `REGISTRATION_MODE` | `invite` | `invite` (default — requires invite code) or `open` |
-| `INVITE_EXPIRY_DAYS` | `7` | Number of days before unused invite codes expire (`1`–`365`) |
-| `COOKIE_SECURE` | `false` | Set `true` behind HTTPS reverse proxy (enables `__Host-` cookies) |
-| `CORS_ORIGIN` | `http://localhost:5173` | Trusted frontend origin |
-| `SESSION_SECRET` | auto-generated | Optional 32+ char secret (persisted to `<DATA_DIR>/.session-secret` if unset) |
+| Variable             | Default (Dev / Docker)   | Description                                                                   |
+| :------------------- | :----------------------- | :---------------------------------------------------------------------------- |
+| `HOST`               | `127.0.0.1` / `0.0.0.0`  | Server bind address                                                           |
+| `PORT`               | `3333`                   | Backend HTTP port (Docker maps `8333:3333`)                                   |
+| `CLIENT_PORT`        | `5173`                   | Vite dev server port (local dev only)                                         |
+| `DATA_DIR`           | `./data-local` / `/data` | Directory for JSON persistence and favicon cache                              |
+| `REGISTRATION_MODE`  | `invite`                 | `invite` (default — requires invite code) or `open`                           |
+| `INVITE_EXPIRY_DAYS` | `7`                      | Number of days before unused invite codes expire (`1`–`365`)                  |
+| `COOKIE_SECURE`      | `false`                  | Set `true` behind HTTPS reverse proxy (enables `__Host-` cookies)             |
+| `CORS_ORIGIN`        | `http://localhost:5173`  | Trusted frontend origin                                                       |
+| `SESSION_SECRET`     | auto-generated           | Optional 32+ char secret (persisted to `<DATA_DIR>/.session-secret` if unset) |
 
 ## Documentation
 

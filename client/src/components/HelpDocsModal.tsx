@@ -1,7 +1,7 @@
-import { Fragment, useEffect, useState, type ReactNode } from 'react';
-import { BookOpen, ExternalLink, FileText, X } from 'lucide-react';
 import { isSafeHttpUrl } from '@sbm/shared';
-import { docsApi, type DocPageSummary } from '../api/client';
+import { BookOpen, ExternalLink, FileText, X } from 'lucide-react';
+import { Fragment, type ReactNode, useEffect, useState } from 'react';
+import { type DocPageSummary, docsApi } from '../api/client';
 import { useI18n } from '../i18n';
 
 function renderInlineMarkdown(
@@ -12,10 +12,9 @@ function renderInlineMarkdown(
   const nodes: ReactNode[] = [];
   const tokenRegex = /(`[^`]+`|\*\*[^*]+\*\*|\*[^*]+\*|\[[^\]]+\]\([^)]+\))/g;
   let lastIndex = 0;
-  let match: RegExpExecArray | null;
   let partIdx = 0;
 
-  while ((match = tokenRegex.exec(text)) !== null) {
+  for (const match of text.matchAll(tokenRegex)) {
     if (match.index > lastIndex) {
       nodes.push(text.slice(lastIndex, match.index));
     }
@@ -286,8 +285,10 @@ export function HelpDocsModal({
   const [pages, setPages] = useState<DocPageSummary[]>([]);
   const [activeSlug, setActiveSlug] = useState(initialSlug);
   const [content, setContent] = useState('');
-  const [loading, setLoading] = useState(true);
+  const requestKey = `${activeSlug}:${locale}`;
+  const [loadedKey, setLoadedKey] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const loading = loadedKey !== requestKey;
 
   useEffect(() => {
     let active = true;
@@ -306,23 +307,23 @@ export function HelpDocsModal({
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
-    setError(null);
     docsApi
       .get(activeSlug, locale)
       .then((res) => {
-        if (active) setContent(res.content);
+        if (!active) return;
+        setContent(res.content);
+        setError(null);
       })
       .catch(() => {
         if (active) setError(t('help.error'));
       })
       .finally(() => {
-        if (active) setLoading(false);
+        if (active) setLoadedKey(requestKey);
       });
     return () => {
       active = false;
     };
-  }, [activeSlug, locale, t]);
+  }, [activeSlug, locale, requestKey, t]);
 
   return (
     <div

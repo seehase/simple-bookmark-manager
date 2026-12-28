@@ -1,6 +1,6 @@
-import { useState } from 'react';
-import { Download, FileCode2, X } from 'lucide-react';
 import type { Board, UserConfig } from '@sbm/shared';
+import { Download, FileCode2, X } from 'lucide-react';
+import { useState } from 'react';
 import { useI18n } from '../i18n';
 
 export interface ExportHtmlModalProps {

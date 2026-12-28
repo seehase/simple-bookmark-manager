@@ -1,15 +1,14 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   DndContext,
+  type DragEndEvent,
+  type DragOverEvent,
   DragOverlay,
+  type DragStartEvent,
   KeyboardSensor,
   PointerSensor,
   useDroppable,
   useSensor,
   useSensors,
-  type DragEndEvent,
-  type DragOverEvent,
-  type DragStartEvent,
 } from '@dnd-kit/core';
 import {
   SortableContext,
@@ -17,18 +16,19 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
 import {
-  isSafeHttpUrl,
   type Board,
   type BookmarkItem,
   type BookmarkList,
   type IconConfig,
+  isSafeHttpUrl,
   type QuickLink,
   type TrashEntry,
   type UserConfig,
   type UserPublic,
   type WorkspacePayload,
 } from '@sbm/shared';
-import { legalApi, toolsApi, trashApi, workspaceApi, type LegalPageSummary } from '../api/client';
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type LegalPageSummary, legalApi, toolsApi, trashApi, workspaceApi } from '../api/client';
 import { useI18n } from '../i18n';
 import {
   computeBoardReorder,
@@ -40,10 +40,13 @@ import {
   parseDndId,
   sbmCollisionDetection,
 } from '../utils/dndHelpers';
+import { AdminUsersModal } from './AdminUsersModal';
+import { BookmarkListCard } from './BookmarkListCard';
+import { ExportHtmlModal } from './ExportHtmlModal';
+import { HelpDocsModal } from './HelpDocsModal';
+import { InvitesPanel } from './InvitesPanel';
 import { ItemIcon } from './ItemIcon';
 import { LegalModal } from './LegalModal';
-import { TopBar } from './TopBar';
-import { BookmarkListCard } from './BookmarkListCard';
 import {
   AboutModal,
   BoardModal,
@@ -51,15 +54,12 @@ import {
   ConfirmDeleteModal,
   ListModal,
   SettingsModal,
-  TransferListModal,
   type SettingsTab,
+  TransferListModal,
 } from './Modals';
+import { TopBar } from './TopBar';
 import { TrashDrawer } from './TrashDrawer';
-import { AdminUsersModal } from './AdminUsersModal';
-import { ExportHtmlModal } from './ExportHtmlModal';
-import { HelpDocsModal } from './HelpDocsModal';
 import { UndoToast } from './UndoToast';
-import { InvitesPanel } from './InvitesPanel';
 
 function DroppableColumn({
   colIndex,
@@ -227,6 +227,29 @@ export function WorkspaceView({
           setWorkspace(nextWorkspace);
           setEtag(res.etag);
           onThemeChange(nextWorkspace.config.theme);
+
+          // One-click bookmarklet query param capture (?addUrl=...&addTitle=...)
+          const params = new URLSearchParams(window.location.search);
+          const addUrl = params.get('addUrl');
+          if (addUrl && isSafeHttpUrl(addUrl)) {
+            const addTitle = (params.get('addTitle') ?? '').slice(0, 120);
+            const targetBoard =
+              nextWorkspace.config.boards.find(
+                (b) => b.id === nextWorkspace.config.activeBoardId,
+              ) ?? nextWorkspace.config.boards[0];
+            const firstListId = targetBoard?.columns
+              .flat()
+              .find((id) => Boolean(nextWorkspace.lists[id]));
+            if (firstListId) {
+              setModal({
+                kind: 'add-item',
+                listId: firstListId,
+                initialUrl: addUrl,
+                initialTitle: addTitle,
+              });
+            }
+            window.history.replaceState({}, '', window.location.pathname);
+          }
         }
         setError(null);
       } catch (err) {
@@ -251,8 +274,15 @@ export function WorkspaceView({
   }, []);
 
   useEffect(() => {
-    void loadWorkspace();
-    void loadTrash();
+    let cancelled = false;
+    void Promise.resolve().then(() => {
+      if (cancelled) return;
+      void loadWorkspace();
+      void loadTrash();
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [loadWorkspace, loadTrash]);
 
   // Cross-device sync on tab focus via ETag/304
@@ -340,26 +370,6 @@ export function WorkspaceView({
     selectedSearchIdx >= 0 && selectedSearchIdx < visibleFilteredItems.length
       ? visibleFilteredItems[selectedSearchIdx]
       : null;
-
-  // One-click bookmarklet query param capture (?addUrl=...&addTitle=...)
-  useEffect(() => {
-    if (!workspace || !activeBoard) return;
-    const params = new URLSearchParams(window.location.search);
-    const addUrl = params.get('addUrl');
-    if (addUrl && isSafeHttpUrl(addUrl)) {
-      const addTitle = (params.get('addTitle') ?? '').slice(0, 120);
-      const firstListId = activeBoard.columns.flat().find((id) => Boolean(workspace.lists[id]));
-      if (firstListId) {
-        setModal({
-          kind: 'add-item',
-          listId: firstListId,
-          initialUrl: addUrl,
-          initialTitle: addTitle,
-        });
-      }
-      window.history.replaceState({}, '', window.location.pathname);
-    }
-  }, [workspace, activeBoard]);
 
   // Keyboard-first navigation: /, ↑, ↓, Esc
   useEffect(() => {

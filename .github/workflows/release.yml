@@ -6,9 +6,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Optional extra image tag (e.g. v0.1.0); latest is always pushed'
+        description: "Optional extra image tag (e.g. v0.1.0); latest is always pushed"
         required: false
-        default: ''
+        default: ""
 
 permissions:
   contents: write

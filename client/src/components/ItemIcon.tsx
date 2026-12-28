@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import type { AllowedLucideIcon, IconConfig } from '@sbm/shared';
 import {
   Bookmark,
   BookOpen,
@@ -16,6 +16,7 @@ import {
   Globe,
   Heart,
   Home,
+  type LucideIcon,
   Mail,
   MapPin,
   MessageSquare,
@@ -30,9 +31,8 @@ import {
   Terminal,
   Wrench,
   Zap,
-  type LucideIcon,
 } from 'lucide-react';
-import type { AllowedLucideIcon, IconConfig } from '@sbm/shared';
+import { useState } from 'react';
 
 const LUCIDE_MAP: Record<AllowedLucideIcon, LucideIcon> = {
   bookmark: Bookmark,
@@ -114,11 +114,9 @@ function safeEncode(value: string): string {
 }
 
 export function ItemIcon({ icon, title, url, size = 16, color, cacheVersion = 0 }: ItemIconProps) {
-  const [imgFailed, setImgFailed] = useState(false);
-
-  useEffect(() => {
-    setImgFailed(false);
-  }, [cacheVersion, url, icon?.type, icon?.value]);
+  const iconKey = `${cacheVersion}:${url}:${icon?.type ?? ''}:${icon?.value ?? ''}`;
+  const [failedKey, setFailedKey] = useState<string | null>(null);
+  const imgFailed = failedKey === iconKey;
 
   if (icon?.type === 'emoji' && icon.value) {
     return (
@@ -151,7 +149,7 @@ export function ItemIcon({ icon, title, url, size = 16, color, cacheVersion = 0 
         width={size}
         height={size}
         loading="lazy"
-        onError={() => setImgFailed(true)}
+        onError={() => setFailedKey(iconKey)}
         className="shrink-0 rounded-xs object-contain"
         style={{ width: size, height: size }}
       />
@@ -166,7 +164,7 @@ export function ItemIcon({ icon, title, url, size = 16, color, cacheVersion = 0 
         width={size}
         height={size}
         loading="lazy"
-        onError={() => setImgFailed(true)}
+        onError={() => setFailedKey(iconKey)}
         className="shrink-0 rounded-xs object-contain"
         style={{ width: size, height: size }}
       />
@@ -184,7 +182,7 @@ export function ItemIcon({ icon, title, url, size = 16, color, cacheVersion = 0 
         width={size}
         height={size}
         loading="lazy"
-        onError={() => setImgFailed(true)}
+        onError={() => setFailedKey(iconKey)}
         className="shrink-0 rounded-xs object-contain"
         style={{ width: size, height: size }}
       />

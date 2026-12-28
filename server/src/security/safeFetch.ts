@@ -122,8 +122,7 @@ export function extractHtmlTitle(html: string): string | null {
  */
 export function extractFaviconUrl(html: string, baseUrl: string): string | null {
   const linkRegex = /<link\b[^>]*>/gi;
-  let match: RegExpExecArray | null;
-  while ((match = linkRegex.exec(html)) !== null) {
+  for (const match of html.matchAll(linkRegex)) {
     const tag = match[0];
     const relMatch = /\brel\s*=\s*["']([^"']+)["']/i.exec(tag);
     if (!relMatch) continue;

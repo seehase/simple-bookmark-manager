@@ -1,7 +1,7 @@
-import { useState } from 'react';
 import { useDraggable } from '@dnd-kit/core';
-import { GripVertical, RotateCcw, Trash2, X } from 'lucide-react';
 import type { TrashEntry } from '@sbm/shared';
+import { GripVertical, RotateCcw, Trash2, X } from 'lucide-react';
+import { useState } from 'react';
 import { makeTrashDndId } from '../utils/dndHelpers';
 import { ItemIcon } from './ItemIcon';
 
