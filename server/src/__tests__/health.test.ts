@@ -90,6 +90,12 @@ describe('Core Express App & Health Endpoint', () => {
     expect(sitemapRes.headers['content-type']).toContain('application/xml');
     expect(sitemapRes.text).toContain('<loc>https://example.org/</loc>');
 
+    const llmsRes = await request(publicApp).get('/llms.txt');
+    expect(llmsRes.status).toBe(200);
+    expect(llmsRes.headers['content-type']).toContain('text/markdown');
+    expect(llmsRes.text).toContain('# SBM — Simple Bookmark Manager');
+    expect(llmsRes.text).toContain('https://example.org/');
+
     const htmlRes = await request(publicApp).get('/');
     expect(htmlRes.status).toBe(200);
     expect(htmlRes.headers['cache-control']).toBe('no-cache');
@@ -119,6 +125,9 @@ describe('Core Express App & Health Endpoint', () => {
 
     const privSitemap = await request(privateApp).get('/sitemap.xml');
     expect(privSitemap.status).toBe(404);
+
+    const privLlms = await request(privateApp).get('/llms.txt');
+    expect(privLlms.status).toBe(404);
 
     const privHtml = await request(privateApp).get('/');
     expect(privHtml.status).toBe(200);

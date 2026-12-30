@@ -15,18 +15,18 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
-import {
-  type Board,
-  type BookmarkItem,
-  type BookmarkList,
-  type IconConfig,
-  isSafeHttpUrl,
-  type QuickLink,
-  type TrashEntry,
-  type UserConfig,
-  type UserPublic,
-  type WorkspacePayload,
+import type {
+  Board,
+  BookmarkItem,
+  BookmarkList,
+  IconConfig,
+  QuickLink,
+  TrashEntry,
+  UserConfig,
+  UserPublic,
+  WorkspacePayload,
 } from '@sbm/shared';
+import { isSafeHttpUrl } from '@sbm/shared/constants';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { type LegalPageSummary, legalApi, toolsApi, trashApi, workspaceApi } from '../api/client';
 import { useI18n } from '../i18n';

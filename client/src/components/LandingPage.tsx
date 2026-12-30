@@ -305,8 +305,8 @@ export function LandingPage({
               <picture>
                 <source
                   type="image/webp"
-                  srcSet="/example-800.webp 800w, /example.webp 1414w"
-                  sizes="(max-width: 768px) 100vw, 1100px"
+                  srcSet="/example-800.webp 800w, /example-1100.webp 1100w, /example.webp 1414w"
+                  sizes="(max-width: 768px) 100vw, 1080px"
                 />
                 <img
                   src="/example.png"

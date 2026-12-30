@@ -1,15 +1,14 @@
-import {
-  ALLOWED_LUCIDE_ICONS,
-  type Board,
-  type FontSizeOption,
-  type IconConfig,
-  isSafeHttpUrl,
-  type NewBookmarkPosition,
-  type SearchEngine,
-  type SortMode,
-  type SupportedLocale,
-  type UserConfig,
+import type {
+  Board,
+  FontSizeOption,
+  IconConfig,
+  NewBookmarkPosition,
+  SearchEngine,
+  SortMode,
+  SupportedLocale,
+  UserConfig,
 } from '@sbm/shared';
+import { ALLOWED_LUCIDE_ICONS, isSafeHttpUrl } from '@sbm/shared/constants';
 import { Upload, X } from 'lucide-react';
 import { type FormEvent, type ReactNode, useState } from 'react';
 import { ApiError, toolsApi } from '../api/client';
