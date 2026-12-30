@@ -164,6 +164,7 @@ After restarting the container (`docker compose up -d`), verify the generated SE
 ```bash
 curl -i https://simple-bookmark-manager.de/robots.txt
 curl -i https://simple-bookmark-manager.de/sitemap.xml
+curl -i https://simple-bookmark-manager.de/llms.txt
 ```
 
 You can then verify the domain in **Google Search Console** (DNS TXT record) and submit `https://simple-bookmark-manager.de/sitemap.xml`.

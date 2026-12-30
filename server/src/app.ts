@@ -57,6 +57,36 @@ function buildSitemapXml(publicUrl: string): string {
   ].join('\n');
 }
 
+function buildLlmsTxt(config: AppConfig): string {
+  const lines = [
+    '# SBM — Simple Bookmark Manager',
+    '',
+    '> Self-hosted, open-source (MIT) visual bookmark manager and start page with multi-board drag-and-drop, instant cross-board search, browser import/export, and offline single-file HTML export.',
+    '',
+    'SBM organizes bookmarks into multi-board, column-stacked lists with quick links, cached favicons, broken link detection, Trash with drag-to-restore, and per-user JSON storage via Docker.',
+    '',
+    '## Key Resources',
+    '',
+  ];
+
+  if (config.publicUrl) {
+    lines.push(
+      `- [Home & Interactive Demo](${config.publicUrl}/): Live landing page and interactive demo workspace`,
+    );
+    lines.push(`- [Sitemap](${config.publicUrl}/sitemap.xml): XML sitemap of public pages`);
+  }
+
+  lines.push(
+    '- [GitHub Repository](https://github.com/seehase/simple-bookmark-manager): Source code, Docker Compose setup, and releases',
+    '- [User Guide](https://github.com/seehase/simple-bookmark-manager/blob/main/docs/user-guide.md): Boards, lists, drag-and-drop, Trash, search, and offline HTML export',
+    '- [vServer Deployment Guide](https://github.com/seehase/simple-bookmark-manager/blob/main/docs/vserver-deployment.md): Self-hosting with Docker, GHCR, HTTPS reverse proxy, and SEO configuration',
+    '- [Architecture](https://github.com/seehase/simple-bookmark-manager/blob/main/docs/architecture.md): Storage model, security boundaries, and API overview',
+    '',
+  );
+
+  return lines.join('\n');
+}
+
 function injectSeoMeta(rawHtml: string, config: AppConfig): string {
   const tags: string[] = [];
 
@@ -234,6 +264,16 @@ export async function createApp(config: AppConfig): Promise<CreateAppResult> {
     res.setHeader('Content-Type', 'application/xml; charset=utf-8');
     res.setHeader('Cache-Control', 'public, max-age=3600');
     res.send(buildSitemapXml(config.publicUrl));
+  });
+
+  app.get('/llms.txt', (_req: Request, res: Response) => {
+    if (!config.allowSearchIndexing) {
+      res.status(404).end();
+      return;
+    }
+    res.setHeader('Content-Type', 'text/markdown; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.send(buildLlmsTxt(config));
   });
 
   // Never serve SPA HTML fallback for unknown .well-known probes
