@@ -123,6 +123,17 @@ export const authApi = {
       method: 'DELETE',
     });
   },
+  session(): Promise<{
+    authenticated: boolean;
+    user: UserPublic | null;
+    features?: { allowIconUploads: boolean; allowIconUrlProxy: boolean };
+  }> {
+    return apiFetch<{
+      authenticated: boolean;
+      user: UserPublic | null;
+      features?: { allowIconUploads: boolean; allowIconUrlProxy: boolean };
+    }>('/api/auth/session');
+  },
   me(): Promise<{
     user: UserPublic;
     features?: { allowIconUploads: boolean; allowIconUrlProxy: boolean };

@@ -47,6 +47,10 @@ describe('Authentication, Sessions & Invite Mode API', () => {
     expect(cfgRes.body.registrationMode).toBe('open');
     expect(cfgRes.body.needsBootstrap).toBe(true);
 
+    const anonSession = await agent.get('/api/auth/session');
+    expect(anonSession.status).toBe(200);
+    expect(anonSession.body).toEqual({ authenticated: false, user: null });
+
     const csrfToken = (await agent.get('/api/auth/csrf')).body.csrfToken as string;
     const regRes = await agent
       .post('/api/auth/register')
@@ -65,12 +69,21 @@ describe('Authentication, Sessions & Invite Mode API', () => {
     expect(meRes.status).toBe(200);
     expect(meRes.body.user.username).toBe('alice');
 
+    const authSession = await agent.get('/api/auth/session');
+    expect(authSession.status).toBe(200);
+    expect(authSession.body.authenticated).toBe(true);
+    expect(authSession.body.user.username).toBe('alice');
+
     const csrf2 = (await agent.get('/api/auth/csrf')).body.csrfToken as string;
     const logoutRes = await agent.post('/api/auth/logout').set('X-CSRF-Token', csrf2);
     expect(logoutRes.status).toBe(200);
 
     const meAfterLogout = await agent.get('/api/auth/me');
     expect(meAfterLogout.status).toBe(401);
+
+    const sessionAfterLogout = await agent.get('/api/auth/session');
+    expect(sessionAfterLogout.status).toBe(200);
+    expect(sessionAfterLogout.body).toEqual({ authenticated: false, user: null });
   });
 
   it('rejects duplicate usernames, weak passwords, and invalid credentials', async () => {

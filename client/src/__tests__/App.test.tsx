@@ -18,6 +18,9 @@ describe('App & AuthView', () => {
       if (url === '/api/health') {
         return new Response(JSON.stringify({ status: 'ok', version: '0.1.0' }), { status: 200 });
       }
+      if (url === '/api/auth/session') {
+        return new Response(JSON.stringify({ authenticated: false, user: null }), { status: 200 });
+      }
       if (url === '/api/auth/me') {
         return new Response(JSON.stringify({ error: 'Authentication required' }), { status: 401 });
       }
@@ -113,6 +116,9 @@ describe('App & AuthView', () => {
       const url = String(input);
       if (url === '/api/health') {
         return new Response(JSON.stringify({ status: 'ok', version: '0.1.0' }), { status: 200 });
+      }
+      if (url === '/api/auth/session') {
+        return new Response(JSON.stringify({ authenticated: false, user: null }), { status: 200 });
       }
       if (url === '/api/auth/me') {
         return new Response(JSON.stringify({ error: 'Authentication required' }), { status: 401 });

@@ -44,7 +44,9 @@ services:
       - REGISTRATION_MODE=invite
       - INVITE_EXPIRY_DAYS=7
       - COOKIE_SECURE=true
-      - CORS_ORIGIN=https://bookmarks.yourdomain.com
+      - CORS_ORIGIN=https://simple-bookmark-manager.de
+      - PUBLIC_URL=https://simple-bookmark-manager.de
+      - ALLOW_SEARCH_INDEXING=true
     volumes:
       - ./data:/data
 ```
@@ -136,3 +138,36 @@ nano /opt/sbm/data/legal/privacy.md
 
 - When `/data/legal/impressum.md` or `/data/legal/privacy.md` exists and is non-empty, SBM automatically shows the matching link in both the Landing Page and Workspace footers (no container restart required).
 - When those files are absent, the links stay hidden.
+
+## 7. Search Engine Indexing & SEO (Optional)
+
+SBM keeps its Docker image completely host-agnostic and generates all SEO endpoints dynamically from two optional environment variables:
+
+| Variable                | Example                              | Behavior                                                                                                                                                                                                                                                                             |
+| :---------------------- | :----------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PUBLIC_URL`            | `https://simple-bookmark-manager.de` | Base public URL of your instance (trailing slash optional). Enables `/sitemap.xml`, appends `Sitemap:` to `/robots.txt`, and injects `<link rel="canonical">`, Open Graph (`og:url`, `og:image`), Twitter image, and JSON-LD `WebApplication` metadata into `index.html` at runtime. |
+| `ALLOW_SEARCH_INDEXING` | `true` / `false`                     | Defaults to `true` when `PUBLIC_URL` is set, and `false` otherwise. When `false`, `/robots.txt` returns `Disallow: /`, `/sitemap.xml` returns `404`, and `index.html` includes `<meta name="robots" content="noindex, nofollow">`—ideal for private/homelab instances.               |
+
+### Public Instance Example (`https://simple-bookmark-manager.de`)
+
+Set both variables in `/opt/sbm/docker-compose.yml`:
+
+```yaml
+environment:
+  - CORS_ORIGIN=https://simple-bookmark-manager.de
+  - PUBLIC_URL=https://simple-bookmark-manager.de
+  - ALLOW_SEARCH_INDEXING=true
+```
+
+After restarting the container (`docker compose up -d`), verify the generated SEO endpoints:
+
+```bash
+curl -i https://simple-bookmark-manager.de/robots.txt
+curl -i https://simple-bookmark-manager.de/sitemap.xml
+```
+
+You can then verify the domain in **Google Search Console** (DNS TXT record) and submit `https://simple-bookmark-manager.de/sitemap.xml`.
+
+### Private / Homelab Instance
+
+Leave `PUBLIC_URL` unset (or set `ALLOW_SEARCH_INDEXING=false`). SBM will serve `Disallow: /` in `/robots.txt` and inject `noindex, nofollow` so search engines do not index your private bookmark server.

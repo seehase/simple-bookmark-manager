@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { RegistrationMode } from '@sbm/shared';
+import { isSafeHttpUrl, type RegistrationMode } from '@sbm/shared';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, '..', '..');
@@ -64,6 +64,21 @@ export interface AppConfig {
   allowIconUrlProxy: boolean;
   requirePowOnRegister: boolean;
   powDifficulty: number;
+  publicUrl: string;
+  allowSearchIndexing: boolean;
+}
+
+function parsePublicUrl(raw: string | undefined): string {
+  if (raw === undefined) return '';
+  const trimmed = raw.trim();
+  if (!trimmed || !isSafeHttpUrl(trimmed)) return '';
+  try {
+    const parsed = new URL(trimmed);
+    const cleanPath = parsed.pathname.replace(/\/+$/, '');
+    return `${parsed.origin}${cleanPath}`;
+  } catch {
+    return '';
+  }
 }
 
 function parseIntEnv(raw: string | undefined, fallback: number, min: number, max: number): number {
@@ -190,6 +205,10 @@ export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     overrides.requirePowOnRegister ??
     parseBoolEnv(process.env.REQUIRE_POW_ON_REGISTER, nodeEnv !== 'test');
   const powDifficulty = overrides.powDifficulty ?? parseIntEnv(process.env.POW_DIFFICULTY, 4, 1, 6);
+  const publicUrl = parsePublicUrl(overrides.publicUrl ?? process.env.PUBLIC_URL);
+  const allowSearchIndexing =
+    overrides.allowSearchIndexing ??
+    parseBoolEnv(process.env.ALLOW_SEARCH_INDEXING, Boolean(publicUrl));
 
   return {
     nodeEnv,
@@ -216,5 +235,7 @@ export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     allowIconUrlProxy,
     requirePowOnRegister,
     powDifficulty,
+    publicUrl,
+    allowSearchIndexing,
   };
 }
