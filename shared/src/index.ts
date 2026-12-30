@@ -1,20 +1,23 @@
 import { z } from 'zod';
+import {
+  ALLOWED_LUCIDE_ICONS,
+  type AllowedLucideIcon,
+  isSafeHttpUrl,
+  SUPPORTED_LOCALES,
+  type SupportedLocale,
+  UUID_REGEX,
+} from './constants.js';
 
-export const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export {
+  ALLOWED_LUCIDE_ICONS,
+  type AllowedLucideIcon,
+  isSafeHttpUrl,
+  SUPPORTED_LOCALES,
+  type SupportedLocale,
+  UUID_REGEX,
+};
 
 export const uuidSchema = z.string().regex(UUID_REGEX, 'Invalid UUID format');
-
-/**
- * Strictly allows only http:// and https:// URLs to prevent javascript:, data:, file:, etc.
- */
-export function isSafeHttpUrl(value: string): boolean {
-  try {
-    const parsed = new URL(value);
-    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
-  } catch {
-    return false;
-  }
-}
 
 export const safeHttpUrlSchema = z
   .string()
@@ -22,41 +25,6 @@ export const safeHttpUrlSchema = z
   .min(1, 'URL is required')
   .max(2048, 'URL is too long')
   .refine(isSafeHttpUrl, 'URL must start with http:// or https://');
-
-export const ALLOWED_LUCIDE_ICONS = [
-  'bookmark',
-  'globe',
-  'star',
-  'heart',
-  'home',
-  'folder',
-  'code-2',
-  'terminal',
-  'server',
-  'database',
-  'cloud',
-  'mail',
-  'message-square',
-  'newspaper',
-  'shopping-cart',
-  'music',
-  'film',
-  'book-open',
-  'briefcase',
-  'wrench',
-  'settings',
-  'shield',
-  'cpu',
-  'gamepad-2',
-  'camera',
-  'calendar',
-  'credit-card',
-  'map-pin',
-  'rocket',
-  'zap',
-] as const;
-
-export type AllowedLucideIcon = (typeof ALLOWED_LUCIDE_ICONS)[number];
 
 export const iconConfigSchema = z
   .object({
@@ -155,8 +123,6 @@ export type SortMode = z.infer<typeof sortModeSchema>;
 export const newBookmarkPositionSchema = z.enum(['top', 'bottom']);
 export type NewBookmarkPosition = z.infer<typeof newBookmarkPositionSchema>;
 
-export const SUPPORTED_LOCALES = ['en', 'de', 'fr', 'es', 'nl'] as const;
-export type SupportedLocale = (typeof SUPPORTED_LOCALES)[number];
 export const localeSchema = z.enum(SUPPORTED_LOCALES);
 
 export const userConfigSchema = z.object({

@@ -7,6 +7,7 @@ export default defineConfig({
   },
   resolve: {
     alias: {
+      '@sbm/shared/constants': path.resolve(__dirname, 'shared/src/constants.ts'),
       '@sbm/shared': path.resolve(__dirname, 'shared/src/index.ts'),
     },
   },

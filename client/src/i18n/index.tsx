@@ -1,4 +1,4 @@
-import { SUPPORTED_LOCALES, type SupportedLocale } from '@sbm/shared';
+import { SUPPORTED_LOCALES, type SupportedLocale } from '@sbm/shared/constants';
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from 'react';
 import { de } from './locales/de';
 import { en, type TranslationDict, type TranslationKey } from './locales/en';

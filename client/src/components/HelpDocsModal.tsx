@@ -1,4 +1,4 @@
-import { isSafeHttpUrl } from '@sbm/shared';
+import { isSafeHttpUrl } from '@sbm/shared/constants';
 import { BookOpen, ExternalLink, FileText, X } from 'lucide-react';
 import { Fragment, type ReactNode, useEffect, useState } from 'react';
 import { type DocPageSummary, docsApi } from '../api/client';

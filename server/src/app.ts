@@ -296,6 +296,8 @@ export async function createApp(config: AppConfig): Promise<CreateAppResult> {
             res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
           } else if (filePath.endsWith(`${path.sep}index.html`)) {
             res.setHeader('Cache-Control', 'no-cache');
+          } else if (/\.(webp|png|svg|ico|jpg|jpeg|avif)$/i.test(filePath)) {
+            res.setHeader('Cache-Control', 'public, max-age=2592000');
           } else {
             res.setHeader('Cache-Control', 'public, max-age=86400');
           }
