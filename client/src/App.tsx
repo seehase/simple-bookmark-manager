@@ -1,9 +1,12 @@
 import type { UserConfig, UserPublic } from '@sbm/shared';
-import { Component, type ReactNode, useCallback, useEffect, useState } from 'react';
+import { Component, lazy, type ReactNode, Suspense, useCallback, useEffect, useState } from 'react';
 import { authApi } from './api/client';
 import { LandingPage } from './components/LandingPage';
-import { WorkspaceView } from './components/WorkspaceView';
 import { I18nProvider } from './i18n';
+
+const WorkspaceView = lazy(() =>
+  import('./components/WorkspaceView').then((m) => ({ default: m.WorkspaceView })),
+);
 
 class AppErrorBoundary extends Component<{ children: ReactNode }, { errorMessage: string | null }> {
   state = { errorMessage: null as string | null };
@@ -70,16 +73,20 @@ export function App() {
       });
 
     authApi
-      .me()
+      .session()
       .then((res) => {
         if (!active) return;
-        setUser(res.user);
-        setFeatures(
-          res.features ?? {
-            allowIconUploads: res.user.role === 'admin',
-            allowIconUrlProxy: res.user.role === 'admin',
-          },
-        );
+        if (res.authenticated && res.user) {
+          setUser(res.user);
+          setFeatures(
+            res.features ?? {
+              allowIconUploads: res.user.role === 'admin',
+              allowIconUrlProxy: res.user.role === 'admin',
+            },
+          );
+        } else {
+          setUser(null);
+        }
       })
       .catch(() => {
         if (active) setUser(null);
@@ -139,14 +146,22 @@ export function App() {
   return (
     <I18nProvider>
       <AppErrorBoundary>
-        <WorkspaceView
-          user={user}
-          features={features}
-          backendVersion={backendVersion}
-          onThemeChange={applyTheme}
-          onShowStartPage={() => setShowStartPage(true)}
-          onLogout={() => void handleLogout()}
-        />
+        <Suspense
+          fallback={
+            <main className="min-h-screen flex items-center justify-center p-6">
+              <p className="text-sm text-slate-600 dark:text-slate-400">Loading workspace...</p>
+            </main>
+          }
+        >
+          <WorkspaceView
+            user={user}
+            features={features}
+            backendVersion={backendVersion}
+            onThemeChange={applyTheme}
+            onShowStartPage={() => setShowStartPage(true)}
+            onLogout={() => void handleLogout()}
+          />
+        </Suspense>
       </AppErrorBoundary>
     </I18nProvider>
   );

@@ -8,6 +8,7 @@ import {
   clearSessionCookie,
   createRequireAuth,
   getAuthUser,
+  getSessionCookieName,
   issueCsrfToken,
   setSessionCookie,
 } from '../auth/middleware.js';
@@ -189,6 +190,29 @@ export function createAuthRouter(authService: AuthService, config: AppConfig): R
     }
     clearSessionCookie(res, config);
     res.json({ ok: true });
+  });
+
+  router.get('/session', async (req: AuthenticatedRequest, res: Response) => {
+    const token = req.cookies?.[getSessionCookieName(config)];
+    if (typeof token !== 'string' || !token) {
+      res.json({ authenticated: false, user: null });
+      return;
+    }
+    const user = await authService.validateSession(token);
+    if (!user) {
+      clearSessionCookie(res, config);
+      res.json({ authenticated: false, user: null });
+      return;
+    }
+    const isAdmin = user.role === 'admin';
+    res.json({
+      authenticated: true,
+      user,
+      features: {
+        allowIconUploads: config.allowIconUploads || isAdmin,
+        allowIconUrlProxy: config.allowIconUrlProxy || isAdmin,
+      },
+    });
   });
 
   router.get('/me', requireAuth, (req: AuthenticatedRequest, res: Response) => {

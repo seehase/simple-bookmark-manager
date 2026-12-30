@@ -23,6 +23,81 @@ export interface CreateAppResult {
 
 const ALLOWED_METHODS = new Set(['GET', 'HEAD', 'OPTIONS', 'POST', 'PATCH', 'DELETE']);
 
+function escapeHtmlAttr(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function buildRobotsTxt(config: AppConfig): string {
+  if (!config.allowSearchIndexing) {
+    return 'User-agent: *\nDisallow: /\n';
+  }
+  const lines = ['User-agent: *', 'Allow: /', 'Disallow: /api/'];
+  if (config.publicUrl) {
+    lines.push(`Sitemap: ${config.publicUrl}/sitemap.xml`);
+  }
+  return `${lines.join('\n')}\n`;
+}
+
+function buildSitemapXml(publicUrl: string): string {
+  const loc = escapeHtmlAttr(`${publicUrl}/`);
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+    '  <url>',
+    `    <loc>${loc}</loc>`,
+    '    <changefreq>weekly</changefreq>',
+    '    <priority>1.0</priority>',
+    '  </url>',
+    '</urlset>',
+    '',
+  ].join('\n');
+}
+
+function injectSeoMeta(rawHtml: string, config: AppConfig): string {
+  const tags: string[] = [];
+
+  if (!config.allowSearchIndexing) {
+    tags.push('    <meta name="robots" content="noindex, nofollow" />');
+  } else if (config.publicUrl) {
+    const pageUrl = `${config.publicUrl}/`;
+    const imageUrl = `${config.publicUrl}/example.png`;
+    const safePageUrl = escapeHtmlAttr(pageUrl);
+    const safeImageUrl = escapeHtmlAttr(imageUrl);
+    const ldJson = JSON.stringify({
+      '@context': 'https://schema.org',
+      '@type': 'WebApplication',
+      name: 'SBM — Simple Bookmark Manager',
+      applicationCategory: 'ProductivityApplication',
+      operatingSystem: 'Web',
+      url: pageUrl,
+      image: imageUrl,
+      description:
+        'Self-hosted visual bookmark manager with multi-board drag-and-drop, instant cross-board search, browser import/export, and offline HTML start page.',
+      offers: {
+        '@type': 'Offer',
+        price: '0',
+        priceCurrency: 'USD',
+      },
+    }).replace(/</g, '\\u003c');
+
+    tags.push(`    <link rel="canonical" href="${safePageUrl}" />`);
+    tags.push(`    <meta property="og:url" content="${safePageUrl}" />`);
+    tags.push(`    <meta property="og:image" content="${safeImageUrl}" />`);
+    tags.push(`    <meta name="twitter:image" content="${safeImageUrl}" />`);
+    tags.push(`    <script type="application/ld+json">${ldJson}</script>`);
+  }
+
+  if (tags.length === 0) return rawHtml;
+  const block = `${tags.join('\n')}\n`;
+  const idx = rawHtml.indexOf('</head>');
+  if (idx === -1) return rawHtml;
+  return `${rawHtml.slice(0, idx)}${block}${rawHtml.slice(idx)}`;
+}
+
 export async function createApp(config: AppConfig): Promise<CreateAppResult> {
   const storage = new UserStorageService(config.dataDir, {
     maxUserStorageBytes: config.maxUserStorageMb * 1024 * 1024,
@@ -65,6 +140,11 @@ export async function createApp(config: AppConfig): Promise<CreateAppResult> {
         },
       },
       frameguard: { action: 'deny' },
+      hsts: {
+        maxAge: 31536000,
+        includeSubDomains: true,
+        preload: true,
+      },
       noSniff: true,
       referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
     }),
@@ -139,13 +219,45 @@ export async function createApp(config: AppConfig): Promise<CreateAppResult> {
     res.status(404).json({ error: 'Not found' });
   });
 
+  // Dynamic SEO endpoints (host-agnostic via PUBLIC_URL / ALLOW_SEARCH_INDEXING)
+  app.get('/robots.txt', (_req: Request, res: Response) => {
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.send(buildRobotsTxt(config));
+  });
+
+  app.get('/sitemap.xml', (_req: Request, res: Response) => {
+    if (!config.allowSearchIndexing || !config.publicUrl) {
+      res.status(404).end();
+      return;
+    }
+    res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.send(buildSitemapXml(config.publicUrl));
+  });
+
+  // Never serve SPA HTML fallback for unknown .well-known probes
+  app.get('/.well-known/{*path}', (_req: Request, res: Response) => {
+    res.status(404).end();
+  });
+
   // Serve built React SPA when dist exists
   if (fs.existsSync(config.clientDistDir)) {
+    const indexPath = path.join(config.clientDistDir, 'index.html');
+    const renderedIndexHtml = fs.existsSync(indexPath)
+      ? injectSeoMeta(fs.readFileSync(indexPath, 'utf-8'), config)
+      : null;
+
     app.use(
       express.static(config.clientDistDir, {
+        index: false,
         setHeaders(res, filePath) {
-          if (filePath.endsWith(`${path.sep}index.html`)) {
+          if (filePath.includes(`${path.sep}assets${path.sep}`)) {
+            res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+          } else if (filePath.endsWith(`${path.sep}index.html`)) {
             res.setHeader('Cache-Control', 'no-cache');
+          } else {
+            res.setHeader('Cache-Control', 'public, max-age=86400');
           }
         },
       }),
@@ -155,7 +267,12 @@ export async function createApp(config: AppConfig): Promise<CreateAppResult> {
     });
     app.get('/{*path}', (_req: Request, res: Response) => {
       res.setHeader('Cache-Control', 'no-cache');
-      res.sendFile(path.join(config.clientDistDir, 'index.html'));
+      if (renderedIndexHtml !== null) {
+        res.setHeader('Content-Type', 'text/html; charset=utf-8');
+        res.send(renderedIndexHtml);
+        return;
+      }
+      res.sendFile(indexPath);
     });
   }
 

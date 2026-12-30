@@ -36,7 +36,9 @@ services:
       - ALLOW_ICON_URL_PROXY=false
       - COOKIE_SECURE=false
       # - SESSION_SECRET=replace-with-64-hex-chars
-      # - CORS_ORIGIN=https://bookmarks.example.com
+      # - CORS_ORIGIN=https://simple-bookmark-manager.de
+      # - PUBLIC_URL=https://simple-bookmark-manager.de
+      # - ALLOW_SEARCH_INDEXING=true
     volumes:
       - ./data:/data
     networks:

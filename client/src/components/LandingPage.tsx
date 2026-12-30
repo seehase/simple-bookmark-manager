@@ -16,13 +16,18 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { type LegalPageSummary, legalApi } from '../api/client';
 import { useI18n } from '../i18n';
 import { AuthView } from './AuthView';
-import { DemoWorkspace } from './DemoWorkspace';
-import { HelpDocsModal } from './HelpDocsModal';
-import { LegalModal } from './LegalModal';
+
+const DemoWorkspace = lazy(() =>
+  import('./DemoWorkspace').then((m) => ({ default: m.DemoWorkspace })),
+);
+const HelpDocsModal = lazy(() =>
+  import('./HelpDocsModal').then((m) => ({ default: m.HelpDocsModal })),
+);
+const LegalModal = lazy(() => import('./LegalModal').then((m) => ({ default: m.LegalModal })));
 
 interface LandingPageProps {
   onAuthenticated: (user: UserPublic) => void;
@@ -100,7 +105,17 @@ export function LandingPage({
   }, [locale]);
 
   if (showDemo) {
-    return <DemoWorkspace onExitDemo={() => setShowDemo(false)} />;
+    return (
+      <Suspense
+        fallback={
+          <main className="min-h-screen flex items-center justify-center p-6">
+            <p className="text-sm text-slate-600 dark:text-slate-400">Loading demo...</p>
+          </main>
+        }
+      >
+        <DemoWorkspace onExitDemo={() => setShowDemo(false)} />
+      </Suspense>
+    );
   }
 
   return (
@@ -283,15 +298,25 @@ export function LandingPage({
                 <span className="w-2.5 h-2.5 rounded-full bg-red-400" />
                 <span className="w-2.5 h-2.5 rounded-full bg-amber-400" />
                 <span className="w-2.5 h-2.5 rounded-full bg-emerald-400" />
-                <span className="ml-2 text-[11px] font-mono text-slate-400">
+                <span className="ml-2 text-[11px] font-mono text-slate-600 dark:text-slate-400">
                   sbm — Simple Bookmark Manager
                 </span>
               </div>
-              <img
-                src="/example.png"
-                alt="Screenshot of Simple Bookmark Manager board with categorized lists and quick links"
-                className="w-full h-auto rounded-xl border border-slate-200 dark:border-slate-800"
-              />
+              <picture>
+                <source
+                  type="image/webp"
+                  srcSet="/example-800.webp 800w, /example.webp 1414w"
+                  sizes="(max-width: 768px) 100vw, 1100px"
+                />
+                <img
+                  src="/example.png"
+                  alt="Screenshot of Simple Bookmark Manager board with categorized lists and quick links"
+                  width={1414}
+                  height={781}
+                  decoding="async"
+                  className="w-full h-auto rounded-xl border border-slate-200 dark:border-slate-800"
+                />
+              </picture>
             </div>
 
             <div className="text-center">
@@ -366,14 +391,16 @@ export function LandingPage({
         )}
       </footer>
 
-      {docsOpen && <HelpDocsModal onClose={() => setDocsOpen(false)} />}
-      {activeLegalSlug && (
-        <LegalModal
-          slug={activeLegalSlug}
-          onSelectSlug={setActiveLegalSlug}
-          onClose={() => setActiveLegalSlug(null)}
-        />
-      )}
+      <Suspense fallback={null}>
+        {docsOpen && <HelpDocsModal onClose={() => setDocsOpen(false)} />}
+        {activeLegalSlug && (
+          <LegalModal
+            slug={activeLegalSlug}
+            onSelectSlug={setActiveLegalSlug}
+            onClose={() => setActiveLegalSlug(null)}
+          />
+        )}
+      </Suspense>
     </div>
   );
 }

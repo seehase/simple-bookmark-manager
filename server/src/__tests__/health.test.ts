@@ -52,6 +52,77 @@ describe('Core Express App & Health Endpoint', () => {
 
     const notFoundRes = await request(app).get('/api/does-not-exist');
     expect(notFoundRes.status).toBe(401);
+
+    const wellKnownRes = await request(app).get('/.well-known/ard.json');
+    expect(wellKnownRes.status).toBe(404);
+  });
+
+  it('serves dynamic robots.txt, sitemap.xml, and injects SEO metadata based on PUBLIC_URL', async () => {
+    const fakeDistDir = path.join(tmpDir, 'dist');
+    await fs.mkdir(path.join(fakeDistDir, 'assets'), { recursive: true });
+    await fs.writeFile(
+      path.join(fakeDistDir, 'index.html'),
+      '<!doctype html><html><head><title>SBM</title></head><body><div id="root"></div></body></html>',
+      'utf-8',
+    );
+    await fs.writeFile(path.join(fakeDistDir, 'assets', 'app-123.js'), 'console.log(1);', 'utf-8');
+
+    // 1. Public instance with PUBLIC_URL configured
+    const publicConfig = loadConfig({
+      nodeEnv: 'test',
+      host: '127.0.0.1',
+      dataDir: tmpDir,
+      clientDistDir: fakeDistDir,
+      publicUrl: 'https://example.org/',
+      allowSearchIndexing: true,
+    });
+    const { app: publicApp } = await createApp(publicConfig);
+
+    const robotsRes = await request(publicApp).get('/robots.txt');
+    expect(robotsRes.status).toBe(200);
+    expect(robotsRes.headers['content-type']).toContain('text/plain');
+    expect(robotsRes.text).toContain('Allow: /');
+    expect(robotsRes.text).toContain('Disallow: /api/');
+    expect(robotsRes.text).toContain('Sitemap: https://example.org/sitemap.xml');
+
+    const sitemapRes = await request(publicApp).get('/sitemap.xml');
+    expect(sitemapRes.status).toBe(200);
+    expect(sitemapRes.headers['content-type']).toContain('application/xml');
+    expect(sitemapRes.text).toContain('<loc>https://example.org/</loc>');
+
+    const htmlRes = await request(publicApp).get('/');
+    expect(htmlRes.status).toBe(200);
+    expect(htmlRes.headers['cache-control']).toBe('no-cache');
+    expect(htmlRes.text).toContain('<link rel="canonical" href="https://example.org/" />');
+    expect(htmlRes.text).toContain('<meta property="og:url" content="https://example.org/" />');
+    expect(htmlRes.text).toContain('application/ld+json');
+    expect(htmlRes.text).not.toContain('noindex');
+
+    const assetRes = await request(publicApp).get('/assets/app-123.js');
+    expect(assetRes.status).toBe(200);
+    expect(assetRes.headers['cache-control']).toBe('public, max-age=31536000, immutable');
+
+    // 2. Private instance (indexing disabled)
+    const privateConfig = loadConfig({
+      nodeEnv: 'test',
+      host: '127.0.0.1',
+      dataDir: tmpDir,
+      clientDistDir: fakeDistDir,
+      publicUrl: '',
+      allowSearchIndexing: false,
+    });
+    const { app: privateApp } = await createApp(privateConfig);
+
+    const privRobots = await request(privateApp).get('/robots.txt');
+    expect(privRobots.status).toBe(200);
+    expect(privRobots.text).toContain('Disallow: /');
+
+    const privSitemap = await request(privateApp).get('/sitemap.xml');
+    expect(privSitemap.status).toBe(404);
+
+    const privHtml = await request(privateApp).get('/');
+    expect(privHtml.status).toBe(200);
+    expect(privHtml.text).toContain('<meta name="robots" content="noindex, nofollow" />');
   });
 
   it('redacts sensitive fields in logger helper', () => {

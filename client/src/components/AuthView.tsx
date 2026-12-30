@@ -318,12 +318,12 @@ export function AuthView({ onAuthenticated, backendVersion, embedded = false }: 
         </button>
       </form>
 
-      <div className="mt-6 pt-4 border-t border-slate-100 dark:border-slate-800 flex flex-col items-center gap-1.5 text-xs text-slate-400 dark:text-slate-500">
+      <div className="mt-6 pt-4 border-t border-slate-100 dark:border-slate-800 flex flex-col items-center gap-1.5 text-xs text-slate-600 dark:text-slate-400">
         <a
           href="https://github.com/seehase/simple-bookmark-manager"
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex items-center gap-1 text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 hover:underline font-medium"
+          className="inline-flex items-center gap-1 text-slate-600 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 hover:underline font-medium"
         >
           {t('auth.githubRepo')}
           <ExternalLink className="w-3 h-3" />

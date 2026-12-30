@@ -49,6 +49,7 @@ describe('Config & Logger', () => {
     process.env.INVITE_EXPIRY_DAYS = '14';
     process.env.COOKIE_SECURE = 'true';
     process.env.SESSION_SECRET = 'a'.repeat(64);
+    process.env.PUBLIC_URL = 'https://example.org/';
     try {
       const prodCfg = loadConfig({ nodeEnv: 'production', dataDir: tmpDir });
       expect(prodCfg.registrationMode).toBe('open');
@@ -56,15 +57,32 @@ describe('Config & Logger', () => {
       expect(prodCfg.cookieSecure).toBe(true);
       expect(prodCfg.sessionSecret).toBe('a'.repeat(64));
       expect(prodCfg.host).toBe('0.0.0.0');
+      expect(prodCfg.publicUrl).toBe('https://example.org');
+      expect(prodCfg.allowSearchIndexing).toBe(true);
+
+      process.env.ALLOW_SEARCH_INDEXING = 'false';
+      const noIndexCfg = loadConfig({ nodeEnv: 'production', dataDir: tmpDir });
+      expect(noIndexCfg.allowSearchIndexing).toBe(false);
+
+      process.env.PUBLIC_URL = 'javascript:alert(1)';
+      delete process.env.ALLOW_SEARCH_INDEXING;
+      const unsafeUrlCfg = loadConfig({ nodeEnv: 'test', dataDir: tmpDir });
+      expect(unsafeUrlCfg.publicUrl).toBe('');
+      expect(unsafeUrlCfg.allowSearchIndexing).toBe(false);
 
       delete process.env.REGISTRATION_MODE;
+      delete process.env.PUBLIC_URL;
       const defaultCfg = loadConfig({ nodeEnv: 'test', dataDir: tmpDir });
       expect(defaultCfg.registrationMode).toBe('invite');
+      expect(defaultCfg.publicUrl).toBe('');
+      expect(defaultCfg.allowSearchIndexing).toBe(false);
     } finally {
       delete process.env.REGISTRATION_MODE;
       delete process.env.INVITE_EXPIRY_DAYS;
       delete process.env.COOKIE_SECURE;
       delete process.env.SESSION_SECRET;
+      delete process.env.PUBLIC_URL;
+      delete process.env.ALLOW_SEARCH_INDEXING;
     }
   });
 
