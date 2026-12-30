@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.4.1](https://github.com/seehase/simple-bookmark-manager/compare/simple-bookmark-manager-v1.4.0...simple-bookmark-manager-v1.4.1) (2026-12-30)
+
+
+### Bug Fixes
+
+* **perf:** drop Zod from client bundle, extend image cache TTL, and add 1100w WebP ([7d6d681](https://github.com/seehase/simple-bookmark-manager/commit/7d6d6817f45942c687719c43ac27e46b7b963029))
+* **seo:** serve dynamic /llms.txt and optimize client bundle, image sizing, and cache TTL ([d9acc64](https://github.com/seehase/simple-bookmark-manager/commit/d9acc64519cfc12e52e38a0804d88e05176d2085))
+* **seo:** serve dynamic /llms.txt instead of SPA HTML fallback ([b195038](https://github.com/seehase/simple-bookmark-manager/commit/b1950384d1c15df6b0de0ecb91b8818c29be5954))
+
 ## [1.4.0](https://github.com/seehase/simple-bookmark-manager/compare/simple-bookmark-manager-v1.3.3...simple-bookmark-manager-v1.4.0) (2026-12-30)
 
 
