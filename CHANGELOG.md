@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.4.0](https://github.com/seehase/simple-bookmark-manager/compare/simple-bookmark-manager-v1.3.3...simple-bookmark-manager-v1.4.0) (2026-12-30)
+
+
+### Features
+
+* **seo:** add host-agnostic SEO endpoints, metadata, contrast, and bundle optimizations ([04c7d25](https://github.com/seehase/simple-bookmark-manager/commit/04c7d2532dffa00e72810bec8f70eb96f20594e1))
+* **seo:** add host-agnostic SEO endpoints, metadata, contrast, and bundle optimizations ([8506c2d](https://github.com/seehase/simple-bookmark-manager/commit/8506c2d6bcb694dbf7a33bb0bccb805ed82e42a1))
+
 ## [1.3.3](https://github.com/seehase/simple-bookmark-manager/compare/simple-bookmark-manager-v1.3.2...simple-bookmark-manager-v1.3.3) (2026-12-28)
 
 
